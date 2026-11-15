@@ -27,3 +27,6 @@ store/promo/out/
 store/marketing/frames/*.png
 store/marketing/out/
 store/marketing/slides.html
+
+# JetBrains IDE settings
+.idea/
