@@ -6,12 +6,12 @@
 // attributes) over every byte except that space. node-forge reads the .p12
 // and makes the CMS. It is only used on the person's own certificate, never
 // to check signatures from others (see signatures.ts for that).
-import { PDFDocument, PDFHexString, PDFName, PDFNumber, PDFString, StandardFonts, type PDFFont, type PDFPage, type PDFRef } from 'pdf-lib';
+import { PDFDocument, PDFHexString, PDFName, PDFNumber, PDFSignature, PDFString, StandardFonts, type PDFFont, type PDFPage, type PDFRef } from 'pdf-lib';
 import { isWinAnsi } from './core';
 
-export interface SignOptions {
-  p12: Uint8Array;
-  password: string;
+interface SignaturePlacement {
+  /** An existing unsigned signature field, when signing a form. */
+  field?: string;
   reason?: string;
   location?: string;
   contact?: string;
@@ -21,6 +21,18 @@ export interface SignOptions {
   rect: { x: number; y: number; w: number; h: number } | null;
   /** Time written into the signature (defaults to now). */
   when?: Date;
+}
+
+export type SignOptions = SignaturePlacement & (
+  | { p12: Uint8Array; password: string }
+  | { certificate: { name: string; sign: (bytes: Uint8Array) => Promise<Uint8Array> } }
+);
+
+export async function unsignedSignatureFields(bytes: Uint8Array): Promise<string[]> {
+  const doc = await PDFDocument.load(bytes, { updateMetadata: false });
+  return doc.getForm().getFields()
+    .filter((field) => field instanceof PDFSignature && !field.acroField.dict.has(PDFName.of('V')))
+    .map((field) => field.getName());
 }
 
 export interface Signer {
@@ -190,6 +202,31 @@ async function addPlaceholder(bytes: Uint8Array, opts: SignOptions, who: string,
   if (opts.contact) sig.set(PDFName.of('ContactInfo'), PDFHexString.fromText(opts.contact));
   const sigRef = ctx.register(sig);
 
+  const form = doc.getForm();
+  const acroForm = doc.catalog.getOrCreateAcroForm();
+  acroForm.dict.set(PDFName.of('SigFlags'), PDFNumber.of(3));
+  acroForm.dict.delete(PDFName.of('NeedAppearances'));
+
+  if (opts.field) {
+    const field = form.getFieldMaybe(opts.field);
+    if (!(field instanceof PDFSignature) || field.acroField.dict.has(PDFName.of('V'))) {
+      throw new Error('The selected signature field is no longer available.');
+    }
+    field.acroField.dict.set(PDFName.of('V'), sigRef);
+    const font = await doc.embedFont(StandardFonts.Helvetica);
+    const bold = await doc.embedFont(StandardFonts.HelveticaBold);
+    for (const widget of field.acroField.getWidgets()) {
+      const { width, height } = widget.getRectangle();
+      if (width > 0 && height > 0) {
+        widget.setNormalAppearance(appearance(doc, font, bold, width, height, [
+          { text: winAnsi(`Digitally signed by ${who}`), bold: true },
+          { text: when.toISOString().slice(0, 10) },
+        ]));
+      }
+    }
+    return doc.save({ useObjectStreams: false, addDefaultPage: false, updateFieldAppearances: false });
+  }
+
   let rect = [0, 0, 0, 0];
   let ap: PDFRef;
   const font = await doc.embedFont(StandardFonts.Helvetica);
@@ -224,11 +261,7 @@ async function addPlaceholder(bytes: Uint8Array, opts: SignOptions, who: string,
   });
   const widgetRef = ctx.register(widget);
   page.node.addAnnot(widgetRef);
-  const form = doc.catalog.getOrCreateAcroForm();
-  form.addField(widgetRef);
-  form.dict.set(PDFName.of('SigFlags'), PDFNumber.of(3));
-  // Existing form appearances stay as they are (do not regenerate them).
-  form.dict.delete(PDFName.of('NeedAppearances'));
+  acroForm.addField(widgetRef);
 
   return doc.save({ useObjectStreams: false, addDefaultPage: false, updateFieldAppearances: false });
 }
@@ -241,13 +274,43 @@ const latin1 = (b: Uint8Array) => {
 
 /** Signs `bytes` (a finished PDF). Returns the signed file. Existing signatures in it stop being valid. */
 export async function signPdf(bytes: Uint8Array, opts: SignOptions): Promise<Uint8Array> {
+  const when = opts.when ?? new Date();
+  if ('certificate' in opts) {
+    return signDetached(bytes, opts, opts.certificate.name, when, opts.certificate.sign);
+  }
   const f = await forge();
   const { key, cert, chain } = await readP12(opts.p12, opts.password);
   const who = certName(cert, 'subject');
-  const when = opts.when ?? new Date();
   if (when > cert.validity.notAfter) throw new Error(`This certificate expired on ${cert.validity.notAfter.toISOString().slice(0, 10)}.`);
   if (when < cert.validity.notBefore) throw new Error(`This certificate is only valid from ${cert.validity.notBefore.toISOString().slice(0, 10)}.`);
 
+  return signDetached(bytes, opts, who, when, async (signed) => {
+    const p7 = f.pkcs7.createSignedData();
+    p7.content = f.util.createBuffer(latin1(signed));
+    p7.addCertificate(cert);
+    for (const c of chain) p7.addCertificate(c);
+    p7.addSigner({
+      key,
+      certificate: cert,
+      digestAlgorithm: f.pki.oids.sha256,
+      authenticatedAttributes: [
+        { type: f.pki.oids.contentType, value: f.pki.oids.data },
+        { type: f.pki.oids.messageDigest },
+        { type: f.pki.oids.signingTime, value: when as unknown as string },
+      ],
+    });
+    p7.sign({ detached: true });
+    return Uint8Array.from(f.asn1.toDer(p7.toAsn1()).getBytes(), (byte) => byte.charCodeAt(0));
+  });
+}
+
+async function signDetached(
+  bytes: Uint8Array,
+  opts: SignOptions,
+  who: string,
+  when: Date,
+  sign: (content: Uint8Array) => Promise<Uint8Array>,
+): Promise<Uint8Array> {
   const out = await addPlaceholder(bytes, opts, who, when);
   const text = latin1(out);
 
@@ -272,25 +335,10 @@ export async function signPdf(bytes: Uint8Array, opts: SignOptions): Promise<Uin
   const signed = new Uint8Array(range[1] + range[3]);
   signed.set(out.subarray(0, range[1]));
   signed.set(out.subarray(range[2]), range[1]);
-  const p7 = f.pkcs7.createSignedData();
-  p7.content = f.util.createBuffer(latin1(signed));
-  p7.addCertificate(cert);
-  for (const c of chain) p7.addCertificate(c);
-  p7.addSigner({
-    key,
-    certificate: cert,
-    digestAlgorithm: f.pki.oids.sha256,
-    authenticatedAttributes: [
-      { type: f.pki.oids.contentType, value: f.pki.oids.data },
-      { type: f.pki.oids.messageDigest },
-      { type: f.pki.oids.signingTime, value: when as unknown as string },
-    ],
-  });
-  p7.sign({ detached: true });
-  const der = f.asn1.toDer(p7.toAsn1()).getBytes();
-  if (der.length > RESERVE) throw new Error('The certificate chain is too large to fit.');
+  const der = await sign(signed);
+  if (!der.length || der.length > RESERVE) throw new Error('The certificate signature does not fit.');
   let hex = '';
-  for (let i = 0; i < der.length; i++) hex += der.charCodeAt(i).toString(16).padStart(2, '0');
+  for (const byte of der) hex += byte.toString(16).padStart(2, '0');
   hex = hex.toUpperCase().padEnd(RESERVE * 2, '0');
   for (let i = 0; i < hex.length; i++) out[start + 1 + i] = hex.charCodeAt(i);
   return out;

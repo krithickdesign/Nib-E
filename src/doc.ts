@@ -632,7 +632,7 @@ export function documentSignatures(state: DocState | null = store.doc): Promise<
 
 /** Signs the document as it is now with a certificate file and saves a signed copy. */
 export async function signAndSave(opts: SignOptions): Promise<{ saved: SaveResult; name: string; bytes: Uint8Array }> {
-  const bytes = await exportPdf({ includeNotes: false, unprotect: true });
+  const bytes = await exportPdf({ includeNotes: false, unprotect: true, fillable: opts.field ? true : undefined });
   const signed = await signPdf(bytes, opts);
   const name = outputName('signed');
   const saved = await saveFile(name, signed);

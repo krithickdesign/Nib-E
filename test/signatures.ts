@@ -4,7 +4,8 @@
 import { readFileSync } from 'node:fs';
 import { init } from '@embedpdf/pdfium';
 import { setPdfium } from '../src/pdf/core';
-import { signPdf, inspectP12 } from '../src/pdf/sign';
+import { PDFDocument, PDFName } from 'pdf-lib';
+import { signPdf, inspectP12, unsignedSignatureFields } from '../src/pdf/sign';
 import { checkSignatures } from '../src/pdf/signatures';
 
 const fx = (n: string) => readFileSync(new URL(`./fixtures/${n}`, import.meta.url));
@@ -29,6 +30,16 @@ const signed = await signPdf(fx('retype.pdf'), { p12, password: 'test', reason: 
 let r = await checkSignatures(signed);
 check('own signature is intact', r.length === 1 && r[0].status === 'valid' && r[0].signer === 'Nib-E Test Signer', r[0]?.summary);
 check('reason survives (Unicode)', r[0]?.reason === 'Test – für März', r[0]?.reason);
+
+const formDoc = await PDFDocument.load(signed);
+const signatureField = formDoc.getForm().getField('Signature1');
+signatureField.acroField.dict.delete(PDFName.of('V'));
+const unsignedForm = await formDoc.save();
+check('finds an existing unsigned signature field', (await unsignedSignatureFields(unsignedForm)).join() === 'Signature1');
+const signedForm = await signPdf(unsignedForm, { p12, password: 'test', field: 'Signature1', page: 0, rect: null });
+check('signs the existing field without adding another', (await PDFDocument.load(signedForm)).getForm().getFields().length === 1
+  && (await unsignedSignatureFields(signedForm)).length === 0
+  && (await checkSignatures(signedForm))[0]?.status === 'valid');
 
 const bad = signed.slice();
 const at = Buffer.from(bad).indexOf('/MediaBox');

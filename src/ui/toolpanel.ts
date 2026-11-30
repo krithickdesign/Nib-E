@@ -179,6 +179,7 @@ export class ToolPanel {
   private sigs: { src: string; list: SignatureReport[] | null; error?: string } | null = null;
   /** The certificate file picked for signing (kept in memory only, never stored). */
   private p12: { name: string; bytes: Uint8Array } | null = null;
+  private windowsSigning: { doc: string; certificates: { id: string; name: string }[]; fields: string[] } | null = null;
   private signedCopy: { name: string; bytes: Uint8Array } | null = null;
   private printReport: { doc: string; report: PrintReport } | null = null;
   /** null: not checked yet, undefined: checking. */
@@ -709,6 +710,15 @@ export class ToolPanel {
           .join('')}</ul>` + (doc.dirty || store.pages.some((p) => p.items.length) ? `<p class="muted small">This is the file as it was opened. Your unsaved changes are not part of it.</p>` : '');
     const has = !!list?.length;
     const pos = (v: string, l: string, on = false) => `<label class="seg-opt"><input type="radio" name="pf-sigpos" value="${v}" ${on ? 'checked' : ''}/><span>${l}</span></label>`;
+    const windowsSigning = this.windowsSigning?.doc === store.doc?.id ? this.windowsSigning : null;
+    const windowsControls = isDesktop() && /^Win/.test(navigator.platform)
+      ? `<button class="btn wide" type="button" data-act="sig-windows-load">${icon('certificate')}Choose Windows signing certificate</button>` +
+        (windowsSigning
+          ? `<label class="field-label">Windows signing certificate<select class="text-input" id="pf-sigwindows">${windowsSigning.certificates.map((cert, index) => `<option value="${index}">${esc(cert.name)} (${esc(cert.id.slice(-8))})</option>`).join('')}</select></label>` +
+            `<label class="field-label">Signature field<select class="text-input" id="pf-sigfield">${windowsSigning.fields.map((field, index) => `<option value="${index}">${esc(field)}</option>`).join('')}<option value="">Create a signature field</option></select></label>` +
+            `<button class="btn wide" type="button" data-act="sig-windows-sign">${icon('certificate')}Sign with Windows certificate and save copy</button>`
+          : '')
+      : '';
     const sign =
       `<form class="stack" id="pf-sign" autocomplete="off">` +
       `<button class="row-btn" type="button" data-act="sig-pick">${icon('certificate')}<span class="row-text"><span>${this.p12 ? esc(this.p12.name) : 'Choose certificate file'}</span><small>${this.p12 ? 'Click to choose another' : '.p12 or .pfx, with your private key'}</small></span></button>` +
@@ -717,6 +727,7 @@ export class ToolPanel {
       `<label class="field-label">Place (optional)<input class="text-input" id="pf-sigloc" maxlength="80"/></label>` +
       section('Visible box', `<div class="seg wrap">${pos('br', 'Bottom right', true)}${pos('bl', 'Bottom left')}${pos('tr', 'Top right')}${pos('none', 'Invisible')}</div><p class="muted small">On page ${store.current + 1} (the page you are on).</p>`) +
       `<button class="btn btn-primary wide" type="submit" data-act="sig-sign">${icon('certificate')}Sign and save copy</button>` +
+      windowsControls +
       `<p class="muted small"><strong>Beta:</strong> check the signed copy once in the app the other side uses (for example Adobe Reader) before you rely on it.</p>` +
       `</form>` +
       (has ? `<div class="callout warn">${icon('info')}<p>Signing saves a new copy. The signatures already in this file will not be valid in that copy.</p></div>` : '') +
@@ -1167,8 +1178,39 @@ export class ToolPanel {
         (this.body.querySelector('#pf-sigpw') as HTMLInputElement | null)?.focus();
         break;
       }
+      case 'sig-windows-load': {
+        const doc = store.doc;
+        if (!doc) return;
+        const { exportPdf } = await import('../doc');
+        const { unsignedSignatureFields } = await import('../pdf/sign');
+        const result = await this.host.busy('Finding Windows signing certificates…', async () => {
+          const certificates = await invoke<{ id: string; name: string }[]>('signing_certificates');
+          const fields = await unsignedSignatureFields(await exportPdf({ state: doc, fillable: true }));
+          return { doc: doc.id, certificates, fields };
+        });
+        if (!result) return;
+        if (!result.certificates.length) {
+          toast('No eligible Windows signing certificates were found. Insert the smart card and try again.', 'error');
+          return;
+        }
+        this.windowsSigning = result;
+        this.render();
+        break;
+      }
+      case 'sig-windows-sign':
       case 'sig-sign': {
-        if (!this.p12) {
+        const certIndex = this.body.querySelector<HTMLSelectElement>('#pf-sigwindows')?.value;
+        const fieldIndex = this.body.querySelector<HTMLSelectElement>('#pf-sigfield')?.value;
+        const windows = this.windowsSigning;
+        const certificate = act === 'sig-windows-sign' && windows && windows.doc === store.doc?.id && certIndex
+          ? windows.certificates[Number(certIndex)]
+          : undefined;
+        const field = certificate && fieldIndex ? windows?.fields[Number(fieldIndex)] : undefined;
+        if (act === 'sig-windows-sign' && !certificate) {
+          toast('Choose a Windows signing certificate first.', 'error');
+          return;
+        }
+        if (!certificate && !this.p12) {
           toast('Choose your certificate file first.', 'error');
           return;
         }
@@ -1184,16 +1226,16 @@ export class ToolPanel {
         const { inspectP12 } = await import('../pdf/sign');
         let who;
         try {
-          who = await this.host.busy('Reading certificate…', () => inspectP12(this.p12!.bytes, pwEl.value));
+          who = certificate ? undefined : await this.host.busy('Reading certificate…', () => inspectP12(this.p12!.bytes, pwEl.value));
         } catch (err) {
           toast((err as Error).message, 'error');
           return;
         }
-        if (!who) return;
+        if (!who && !certificate) return;
         const { ask } = await import('./dialog');
         const ok = await ask({
           title: 'Sign this document?',
-          body: `<p>Signing as <strong>${esc(who.name)}</strong>${who.selfSigned ? ' (self-signed certificate)' : `, issued by ${esc(who.issuer)}`}. Valid until ${esc(who.notAfter.toISOString().slice(0, 10))}.</p><p>Nib-E saves a signed copy. Your changes so far are included; notes pages are not.</p>`,
+          body: `<p>Signing as <strong>${esc(certificate?.name ?? who!.name)}</strong>${who ? `${who.selfSigned ? ' (self-signed certificate)' : `, issued by ${esc(who.issuer)}`}. Valid until ${esc(who.notAfter.toISOString().slice(0, 10))}.` : '. Windows may prompt for your card PIN.'}</p><p>Nib-E saves a signed copy. Your changes so far are included; notes pages are not.</p>`,
           actions: [
             { label: 'Cancel', value: false, kind: 'quiet' },
             { label: 'Sign and save', value: true, kind: 'primary' },
@@ -1201,7 +1243,12 @@ export class ToolPanel {
         });
         if (!ok?.value) return;
         try {
-          const r = await this.host.busy('Signing…', () => signAndSave({ p12: this.p12!.bytes, password: pwEl.value, reason, location, page: store.current, rect }));
+          const signer = certificate
+            ? { certificate: { name: certificate.name, sign: async (content: Uint8Array) => new Uint8Array(
+                await invoke<ArrayBuffer>('sign_with_certificate', content, { headers: { 'x-nib-certificate': certificate.id } }),
+              ) } }
+            : { p12: this.p12!.bytes, password: pwEl.value };
+          const r = await this.host.busy('Signing…', () => signAndSave({ ...signer, field, reason, location, page: store.current, rect }));
           if (!r) return;
           if (r.saved === 'saved') {
             petSignal('signed');
