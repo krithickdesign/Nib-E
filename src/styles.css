@@ -170,7 +170,7 @@ kbd {
   grid-template-rows: auto auto minmax(0, 1fr);
   position: relative;
   --side-px: calc(var(--side-w) * var(--ui));
-  --panel-px: calc(var(--panel-w) * var(--ui));
+  --panel-px: min(calc(var(--panel-w) * var(--ui)), 44vw);
 }
 /* Chrome that follows the interface size. */
 .topbar,
@@ -473,6 +473,54 @@ kbd {
   display: flex;
   align-items: center;
   gap: 8px;
+}
+.signature-context {
+  position: fixed;
+  inset: auto;
+  margin: 0;
+  padding: 4px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  box-shadow: var(--shadow);
+}
+[data-signature-tile] {
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+}
+.signature-field-preview {
+  position: fixed;
+  z-index: 100;
+  transform: translate(-50%, -50%);
+  display: grid;
+  place-items: center;
+  width: 180px;
+  height: 48px;
+  border: 1px dashed var(--accent);
+  background: var(--accent-soft);
+  color: var(--fg);
+  border-radius: var(--radius-sm);
+  pointer-events: none;
+}
+.signature-formatting {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+}
+.signature-formatting label {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.typed-signature-preview {
+  display: block;
+  padding: 8px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  font-size: 32px;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
 }
 .top-sep {
   width: 1px;
@@ -1900,11 +1948,22 @@ kbd {
   padding-left: 4px;
 }
 .panel-body {
+  min-height: 0;
+  grid-template-columns: minmax(0, 1fr);
   overflow-y: auto;
   padding: 12px 14px 48px;
   display: grid;
   gap: 14px;
   align-content: start;
+}
+.panel-body :is(input, select, textarea, button) {
+  min-width: 0;
+  max-width: 100%;
+}
+.panel-body :is(.btn, .row-btn) {
+  white-space: normal;
+  height: auto;
+  min-height: 34px;
 }
 .tool-list {
   list-style: none;

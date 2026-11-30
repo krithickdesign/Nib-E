@@ -31,7 +31,8 @@ import {
   type StampItem,
   type TextItem,
 } from '../model';
-import { baseName, lineAt, lineBackground, pageChars } from '../doc';
+import { baseName, lineAt, lineBackground, pageChars, removeSignatureFromDocument } from '../doc';
+import { signedSignatureBoxes } from '../pdf/sign';
 import { removalArea } from '../pdf/retype';
 import type { DetectedField } from '../pdf/detect';
 import { lineRects, type PChar, type Rect as TextRect } from '../pdf/text';
@@ -42,6 +43,7 @@ import { bitmapKey, cancelRender, PT_TO_PX, requestRender } from './render';
 import { getSignature, placeSignature } from './signature';
 import { spelling } from './spelling';
 import { toast } from './toast';
+import { ask } from './dialog';
 
 const MAX_CANVAS_PX = 14_000_000;
 
@@ -177,6 +179,9 @@ export class Viewer {
   private notePop: HTMLDivElement | null = null;
   /** Find (Ctrl+F): matches per page key, and which one is current. */
   private findHits = new Map<string, { matches: TextRect[][]; cur: number }>();
+  private signatureBoxes: Awaited<ReturnType<typeof signedSignatureBoxes>> = [];
+  private blankSignatureBoxes: Awaited<ReturnType<typeof signedSignatureBoxes>> = [];
+  private signatureMenu: HTMLDivElement | null = null;
 
   constructor(
     private scroller: HTMLElement,
@@ -189,7 +194,21 @@ export class Viewer {
     this.selBox.innerHTML = ['nw', 'ne', 'sw', 'se'].map((h) => `<span class="handle h-${h}" data-h="${h}"></span>`).join('');
     this.selBox.addEventListener('pointerdown', (e) => this.onSelDown(e));
     store.on((why) => {
-      if (why === 'doc') this.reset();
+      if (why === 'doc') {
+        this.reset();
+        this.signatureBoxes = [];
+        this.blankSignatureBoxes = [];
+        this.signatureMenu?.remove();
+        const doc = store.doc;
+        const source = doc?.sources.get(doc.primary);
+        if (this.isMain() && source && source.bytes) {
+          void Promise.all([signedSignatureBoxes(source.bytes, 'removable'), signedSignatureBoxes(source.bytes, false)]).then(([signed, blank]) => {
+            if (store.doc !== doc) return;
+            this.signatureBoxes = signed;
+            this.blankSignatureBoxes = blank;
+          }).catch(() => undefined);
+        }
+      }
       else if (why === 'pages' || why === 'items' || why === 'notes') this.sync();
       else if (why === 'decor') this.repaintAll();
       else if (why === 'zoom' && this.isMain()) this.layout();
@@ -215,6 +234,7 @@ export class Viewer {
     pagesEl.addEventListener('contextmenu', (e) => {
       // Typing keeps the normal menu: it has the spelling suggestions.
       if ((e.target as HTMLElement).closest('textarea, input')) return;
+      if (this.openSignatureMenu(e)) return;
       if (store.tool !== 'hand' && store.tool !== 'select') e.preventDefault();
     });
     this.applyTool();
@@ -1058,6 +1078,68 @@ export class Viewer {
     return toPage(c.entry, (e.clientX - r.left) / this.k, (e.clientY - r.top) / this.k);
   }
 
+  dropSignatureField(clientX: number, clientY: number): void {
+    const target = document.elementFromPoint(clientX, clientY);
+    if (!target || !this.pagesEl.contains(target)) return;
+    const card = this.cardAt(target);
+    if (!card) return;
+    const [x, y] = this.pagePoint(card, { clientX, clientY });
+    const [left, top] = this.screenOf(card.entry, x, y);
+    const page = visibleShown(card.entry);
+    const w = Math.min(220, page.w);
+    const h = Math.min(58, page.h);
+    const rect = rectToPage(card.entry, {
+      x: Math.max(page.x, Math.min(left - w / 2, page.x + page.w - w)),
+      y: Math.max(page.y, Math.min(top - h / 2, page.y + page.h - h)),
+      w, h,
+    });
+    this.addField(card, rect, 'signature');
+  }
+
+  private openSignatureMenu(event: MouseEvent): boolean {
+    const doc = store.doc;
+    const card = this.cardAt(event.target);
+    if (!doc || !card || card.entry.src !== doc.primary || !this.signatureBoxes.length) return false;
+    const [x, y] = this.pagePoint(card, event);
+    const signature = this.signatureBoxes.find((box) => box.page === card.entry.index
+      && x >= box.x && x <= box.x + box.width && y >= box.y && y <= box.y + box.height);
+    if (!signature) return false;
+    event.preventDefault();
+    this.signatureMenu?.remove();
+    const menu = document.createElement('div');
+    menu.className = 'signature-context';
+    menu.popover = 'auto';
+    const button = document.createElement('button');
+    button.className = 'btn';
+    button.type = 'button';
+    button.textContent = 'Remove signature…';
+    menu.append(button);
+    document.body.append(menu);
+    this.signatureMenu = menu;
+    menu.addEventListener('toggle', (e) => {
+      if ((e as ToggleEvent).newState === 'closed') menu.remove();
+    });
+    button.addEventListener('click', async () => {
+      menu.hidePopover();
+      const approved = await ask({
+        title: signature.digital ? 'Remove digital signature?' : 'Remove visual signature?',
+        body: '<p>Remove the signature from the open document. The edit stays in Nib-E until you save it.</p>',
+        actions: [{ label: 'Cancel', value: false, kind: 'quiet' }, { label: 'Remove signature', value: true, kind: 'primary' }],
+      });
+      if (!approved?.value) return;
+      try {
+        await removeSignatureFromDocument(doc, signature.field);
+      } catch (error) {
+        toast((error as Error).message, 'error');
+      }
+    });
+    menu.showPopover();
+    menu.style.left = `${Math.max(0, Math.min(event.clientX, window.innerWidth - menu.offsetWidth))}px`;
+    menu.style.top = `${Math.max(0, Math.min(event.clientY, window.innerHeight - menu.offsetHeight))}px`;
+    button.focus();
+    return true;
+  }
+
   private fingersScroll(e: PointerEvent): boolean {
     return e.pointerType === 'touch' && !store.prefs.fingerDraws;
   }
@@ -1089,6 +1171,20 @@ export class Viewer {
     if (e.button !== 0 && e.pointerType === 'mouse') return;
     if (e.pointerType === 'touch' && (tool === 'hand' || tool === 'select' || tool === 'text' || tool === 'retype')) this.startHold(e);
     if (this.session) return;
+    if (tool === 'hand' || tool === 'select') {
+      const card = this.cardAt(e.target);
+      if (this.isMain() && card && card.entry.src === store.doc?.primary && this.blankSignatureBoxes.length) {
+        const [x, y] = this.pagePoint(card, e);
+        const box = this.blankSignatureBoxes.find((field) => field.page === card.entry.index
+          && x >= field.x && x <= field.x + field.width && y >= field.y && y <= field.y + field.height);
+        if (box && !this.hitItem(card, x, y)) {
+          e.preventDefault();
+          store.signatureField = box.field;
+          store.setPanel('signatures');
+          return;
+        }
+      }
+    }
 
     if (tool === 'hand') {
       if (e.pointerType === 'mouse' && !(e.target as HTMLElement).closest('.field')) {
@@ -1395,6 +1491,10 @@ export class Viewer {
         s.card.override.clear();
         if (s.moved && moved && !cancelled) store.replaceItem(s.card.key, moved);
         else this.paintInk(s.card, true);
+        if (!s.moved && !cancelled && s.item.type === 'field' && s.item.kind === 'signature') {
+          store.signatureField = s.item.name;
+          store.setPanel('signatures');
+        }
         this.renderSelection();
         return;
       }
@@ -1545,8 +1645,9 @@ export class Viewer {
     if (tiny) {
       if (s.tool === 'field') {
         // A tap adds a default-size field.
-        const w = store.prefs.fieldKind === 'check' ? 12 : 160;
-        const h = store.prefs.fieldKind === 'check' ? 12 : 20;
+        const kind = store.prefs.fieldKind;
+        const w = kind === 'check' ? 12 : kind === 'signature' ? 220 : 160;
+        const h = kind === 'check' ? 12 : kind === 'signature' ? 58 : 20;
         this.addField(c, { x: s.x0, y: s.y0 - h / 2, w, h });
       }
       return;
@@ -1604,12 +1705,17 @@ export class Viewer {
     toast(keys.size > 1 ? 'Pages cropped. Undo brings the full pages back.' : 'Page cropped. Undo brings the full page back.', 'ok');
   }
 
-  private addField(c: Card, r: Rect): void {
+  private addField(c: Card, r: Rect, kind = store.prefs.fieldKind): void {
     const n = c.entry.items.filter((it) => it.type === 'field').length + 1;
-    const kind = store.prefs.fieldKind;
-    const item: FieldItem = { id: uid('f'), type: 'field', kind, ...r, name: `${kind === 'check' ? 'Checkbox' : 'Text field'} ${n}` };
+    const id = uid('f');
+    const name = kind === 'signature' ? `Signature field ${id}` : `${kind === 'check' ? 'Checkbox' : 'Text field'} ${n}`;
+    const item: FieldItem = { id, type: 'field', kind, ...r, name };
     store.addItems(c.key, [item]);
     if (!store.prefs.fillable) store.setPrefs({ fillable: true });
+    if (kind === 'signature') {
+      store.setTool('select');
+      store.select({ key: c.key, id });
+    }
   }
 
   // ---------- selecting the PDF's own text ----------

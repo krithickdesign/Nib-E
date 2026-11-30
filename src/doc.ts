@@ -12,12 +12,12 @@ import { normaliseImage } from './pdf/raster';
 import { findText, readPageChars, type PChar } from './pdf/text';
 import { backgroundAround, findLine, type FoundLine } from './pdf/retype';
 import { engine, free, heap, malloc, newRawDoc, openRaw, pdfium, PDF_ERR_PASSWORD, PdfOpenError, saveRaw, withInts, type RawDoc } from './pdf/pdfium';
-import { saveFile, type FileRef, type SaveResult } from './platform/files';
+import { noteDownloaded, saveAs, saveFile, type FileRef, type SaveAsResult, type SaveResult } from './platform/files';
 import { readBookData, type BookData } from './pdf/nibdata';
 import { flattenPdf } from './pdf/redact';
 import { uprightFieldText } from './pdf/formactions';
 import { checkSignatures, type SignatureReport } from './pdf/signatures';
-import { signPdf, type SignOptions } from './pdf/sign';
+import { applyUnsignedSignatureGraphic, removePdfSignature, signPdf, type SignOptions } from './pdf/sign';
 import { ocrPdf, type OcrOptions, type OcrResult } from './pdf/ocr';
 import { MAX_TABS, store, tabState, type DocState } from './store';
 import { images } from './ui/draw';
@@ -630,13 +630,46 @@ export function documentSignatures(state: DocState | null = store.doc): Promise<
   return p;
 }
 
-/** Signs the document as it is now with a certificate file and saves a signed copy. */
-export async function signAndSave(opts: SignOptions): Promise<{ saved: SaveResult; name: string; bytes: Uint8Array }> {
+/** Signs the document as it is now and saves a signed copy. */
+export async function signAndSave(opts: SignOptions): Promise<SaveAsResult & { bytes: Uint8Array }> {
   const bytes = await exportPdf({ includeNotes: false, unprotect: true, fillable: opts.field ? true : undefined });
   const signed = await signPdf(bytes, opts);
-  const name = outputName('signed');
-  const saved = await saveFile(name, signed);
-  return { saved, name, bytes: signed };
+  const result = await saveAs(outputName('signed'), signed);
+  if (result.downloaded) noteDownloaded();
+  return { ...result, bytes: signed };
+}
+
+/** Removes a signature in the current tab and leaves the edit unsaved. */
+export async function removeSignatureFromDocument(state: DocState, field: string): Promise<void> {
+  const name = `${baseName(state).replace(/ \(signed\)$/i, '')} (unsigned).pdf`;
+  await editSignatureDocument(state, name, (bytes) => removePdfSignature(bytes, field));
+}
+
+export async function applySignatureGraphicToDocument(state: DocState, field: string, png: Uint8Array): Promise<void> {
+  await editSignatureDocument(state, state.name, (bytes) => applyUnsignedSignatureGraphic(bytes, field, png));
+}
+
+async function editSignatureDocument(state: DocState, name: string, edit: (bytes: Uint8Array) => Promise<Uint8Array>): Promise<void> {
+  const source = state.sources.get(state.primary);
+  if (!source || state.closed) return;
+  const bytes = state.dirty ? await exportPdf({ state, fillable: true }) : source.bytes;
+  const updated = await edit(bytes);
+  if (state.closed) return;
+  const loaded = await load(name, updated);
+  const next = newState(name, loaded.source, loaded.report, false);
+  if (state.closed) {
+    release(next);
+    return;
+  }
+  next.plan = { ...next.plan, notes: state.plan.notes };
+  next.saveName = name;
+  next.dirty = true;
+  next.fieldsOn = state.fieldsOn;
+  next.current = Math.min(state.current, Math.max(0, next.plan.pages.length - 1));
+  store.replaceTab(state, next);
+  release(state);
+  void detectSource(next, loaded.source.id);
+  store.emit('dirty');
 }
 
 // ---------- text recognition ----------

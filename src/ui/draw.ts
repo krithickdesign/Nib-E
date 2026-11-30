@@ -410,6 +410,12 @@ export function drawItems(ctx: Ctx, items: Item[], opts: DrawOptions = {}): void
         ctx.lineWidth = 0.8;
         ctx.fillRect(it.x, it.y, it.w, it.h);
         ctx.strokeRect(it.x, it.y, it.w, it.h);
+        if (it.kind === 'signature' && it.w > 26 && it.h > 12) {
+          ctx.fillStyle = '#33406f';
+          ctx.font = '11px sans-serif';
+          ctx.textBaseline = 'middle';
+          ctx.fillText('Signature field', it.x + 5, it.y + it.h / 2, it.w - 10);
+        }
         ctx.restore();
         break;
     }

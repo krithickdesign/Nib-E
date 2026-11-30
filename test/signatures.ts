@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs';
 import { init } from '@embedpdf/pdfium';
 import { setPdfium } from '../src/pdf/core';
 import { PDFDocument, PDFName } from 'pdf-lib';
-import { signPdf, inspectP12, unsignedSignatureFields } from '../src/pdf/sign';
+import { addSignatureField, applyUnsignedSignatureGraphic, signPdf, inspectP12, removePdfSignature, signedSignatureBoxes, unsignedSignatureFields } from '../src/pdf/sign';
 import { checkSignatures } from '../src/pdf/signatures';
 
 const fx = (n: string) => readFileSync(new URL(`./fixtures/${n}`, import.meta.url));
@@ -36,10 +36,35 @@ const signatureField = formDoc.getForm().getField('Signature1');
 signatureField.acroField.dict.delete(PDFName.of('V'));
 const unsignedForm = await formDoc.save();
 check('finds an existing unsigned signature field', (await unsignedSignatureFields(unsignedForm)).join() === 'Signature1');
+check('blank signature fields do not produce signature warnings', (await checkSignatures(unsignedForm)).length === 0);
 const signedForm = await signPdf(unsignedForm, { p12, password: 'test', field: 'Signature1', page: 0, rect: null });
 check('signs the existing field without adding another', (await PDFDocument.load(signedForm)).getForm().getFields().length === 1
   && (await unsignedSignatureFields(signedForm)).length === 0
   && (await checkSignatures(signedForm))[0]?.status === 'valid');
+const boxes = await signedSignatureBoxes(signedForm);
+check('finds the visible signature on its page', boxes.length === 1 && boxes[0].field === 'Signature1'
+  && boxes[0].page === 0 && boxes[0].width > 0 && boxes[0].height > 0);
+const removed = await removePdfSignature(signedForm, 'Signature1');
+check('removing the signature produces an unsigned copy', (await checkSignatures(removed)).length === 0
+  && (await signedSignatureBoxes(removed)).length === 0 && (await unsignedSignatureFields(removed)).join() === 'Signature1'
+  && (await signedSignatureBoxes(removed, false))[0]?.width === boxes[0]?.width
+  && (await checkSignatures(signedForm))[0]?.status === 'valid');
+const newForm = await PDFDocument.create();
+addSignatureField(newForm, newForm.addPage(), 'Signing box', { x: 30, y: 40, w: 200, h: 55 });
+const newFormBytes = await newForm.save();
+check('placed signing box is a reusable PDF signature field', (await unsignedSignatureFields(newFormBytes)).join() === 'Signing box'
+  && (await signedSignatureBoxes(newFormBytes, false))[0]?.width === 200);
+const logo = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a4foAAAAASUVORK5CYII=', 'base64');
+const visual = await applyUnsignedSignatureGraphic(newFormBytes, 'Signing box', logo);
+check('visual mark leaves a reusable unsigned field', (await unsignedSignatureFields(visual)).join() === 'Signing box'
+  && (await checkSignatures(visual)).length === 0);
+check('visual mark is removable from its existing field', (await signedSignatureBoxes(visual, 'removable'))[0]?.field === 'Signing box');
+const clearedVisual = await removePdfSignature(visual, 'Signing box');
+check('clearing a visual mark keeps the field and clears its removal action', (await unsignedSignatureFields(clearedVisual)).join() === 'Signing box'
+  && (await signedSignatureBoxes(clearedVisual, 'removable')).length === 0);
+const graphicSigned = await signPdf(newFormBytes, { p12, password: 'test', field: 'Signing box', page: 0, rect: null, graphic: logo });
+check('PNG appearance is included in the verified digital signature', (await checkSignatures(graphicSigned))[0]?.status === 'valid'
+  && Buffer.from(graphicSigned).includes('/Graphic Do'));
 
 const bad = signed.slice();
 const at = Buffer.from(bad).indexOf('/MediaBox');

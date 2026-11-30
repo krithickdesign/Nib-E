@@ -379,6 +379,7 @@ export class Dock {
         html = choice('fieldKind', p.fieldKind, [
           { val: 'text', icon: 'text', label: 'Text field' },
           { val: 'check', icon: 'check', label: 'Checkbox' },
+          { val: 'signature', icon: 'certificate', label: 'Digital signature field' },
         ]) + `<span class="dock-hint">Drag to draw a field</span>`;
         break;
     }

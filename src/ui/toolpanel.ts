@@ -1,6 +1,7 @@
 // The right-hand panel: "Toolbox" home and one view per tool.
 import {
   attachmentBytes,
+  applySignatureGraphicToDocument,
   listAttachments,
   documentSignatures,
   signAndSave,
@@ -28,7 +29,7 @@ import type { SignatureReport } from '../pdf/signatures';
 import type { PrintReport } from '../pdf/printcheck';
 import { store, type PanelView, type Tool } from '../store';
 import { icon } from './icons';
-import { openSignaturePad } from './signature';
+import { DEFAULT_SIGNATURE_STYLE, openSignaturePad, SIGNATURE_FONTS, signatureGraphic, type SignatureTextStyle } from './signature';
 import { toast } from './toast';
 import { STAMPS, TOOL_INFO } from './tools';
 import { openHelp } from './help';
@@ -39,7 +40,7 @@ import { buildLabel, EDITION, updateNote } from '../config';
 import { isDesktop, invoke } from '../platform/env';
 import { idbClear } from '../platform/idb';
 import { setKeep } from '../library';
-import { saveFile } from '../platform/files';
+import { saveFile, type FileRef } from '../platform/files';
 import { exportBackup } from '../saving';
 import { FEEL_LABEL } from './dock';
 import { currentLang, LANGUAGES, setLanguage, t, type LangPref } from '../i18n';
@@ -53,6 +54,7 @@ export interface PanelHost {
   applyRedactions(): void;
   /** Opens Find (Ctrl+F) in the tool bar. */
   openFind(): void;
+  dropSignatureField(x: number, y: number): void;
 }
 
 interface ToolEntry {
@@ -157,6 +159,10 @@ function section(title: string, body: string): string {
   return `<section class="pv-section"><h3>${title}</h3>${body}</section>`;
 }
 
+function signatureFieldTile(): string {
+  return actBtn('sig-place-field', 'certificate', 'Signature field', 'Drag onto the page, or click to draw', 'data-signature-tile');
+}
+
 function pick(accept: string, multiple: boolean): Promise<File[]> {
   return new Promise((resolve) => {
     const input = document.createElement('input');
@@ -180,7 +186,25 @@ export class ToolPanel {
   /** The certificate file picked for signing (kept in memory only, never stored). */
   private p12: { name: string; bytes: Uint8Array } | null = null;
   private windowsSigning: { doc: string; certificates: { id: string; name: string }[]; fields: string[] } | null = null;
-  private signedCopy: { name: string; bytes: Uint8Array } | null = null;
+  private signedCopy: { name: string; bytes: Uint8Array; ref: FileRef | null; page: number; field?: string } | null = null;
+  private signingGraphic: { bytes: Uint8Array; label: string } | null = null;
+  private typedSignature = { text: '', style: DEFAULT_SIGNATURE_STYLE };
+
+  private async openSignedCopy(): Promise<void> {
+    const copy = this.signedCopy;
+    if (!copy) return;
+    const opened = await this.host.busy('Opening signed copy…', () => openBytes(copy.name, copy.bytes, { ref: copy.ref }));
+    if (!opened || store.doc !== opened) return;
+    this.signedCopy = null;
+    store.setPanel('signatures');
+    let page = copy.page;
+    if (copy.field) {
+      const { signedSignatureBoxes } = await import('../pdf/sign');
+      const boxes = await signedSignatureBoxes(copy.bytes).catch(() => []);
+      page = boxes.find((box) => box.field === copy.field)?.page ?? page;
+    }
+    if (store.doc === opened) this.host.scrollToPage(page);
+  }
   private printReport: { doc: string; report: PrintReport } | null = null;
   /** null: not checked yet, undefined: checking. */
   private ocrOk: boolean | null | undefined = null;
@@ -197,13 +221,17 @@ export class ToolPanel {
     (root.querySelector('#panel-close') as HTMLButtonElement).innerHTML = icon('close');
     root.querySelector('#panel-close')!.addEventListener('click', () => store.setPrefs({ rightOpen: false }));
     this.body.addEventListener('click', (e) => void this.onClick(e));
+    this.body.addEventListener('pointerdown', (e) => this.startSignatureFieldDrag(e));
     this.body.addEventListener('change', (e) => this.onChange(e));
     this.body.addEventListener('input', (e) => {
       const el = e.target as HTMLInputElement;
       if (el.id === 'pf-tool-search') {
         this.toolQuery = el.value;
         this.filterTools();
-      } else petInput(el);
+      } else {
+        if (el.closest('[data-typed-signature]')) this.updateTypedSignature();
+        petInput(el);
+      }
     });
     this.body.addEventListener('keydown', (e) => {
       const el = e.target as HTMLInputElement;
@@ -227,10 +255,72 @@ export class ToolPanel {
       if (why === 'panel') {
         this.lastResult = '';
         this.render();
-      } else if (why === 'doc' || why === 'fields' || why === 'tool' || why === 'mode' || why === 'notes' || why === 'decor') this.render();
+      } else if (why === 'doc') {
+        this.typedSignature = { ...this.typedSignature, text: '' };
+        this.render();
+      } else if (why === 'fields' || why === 'tool' || why === 'mode' || why === 'notes' || why === 'decor') this.render();
       else if ((why === 'items' || why === 'pages' || why === 'prefs' || why === 'library') && ['redact', 'fill', 'form', 'study', 'stamp', 'organize', 'settings'].includes(store.panel)) this.render();
     });
     this.render();
+  }
+
+  private updateTypedSignature(): void {
+    const controls = this.body.querySelector<HTMLElement>('[data-typed-signature]');
+    if (!controls) return;
+    const text = controls.querySelector<HTMLInputElement>('#pf-sigtext')!.value;
+    const selection = controls.querySelector<HTMLSelectElement>('#pf-sigfont')!.value;
+    const font = SIGNATURE_FONTS.find((item) => item.name === selection)?.name ?? DEFAULT_SIGNATURE_STYLE.font;
+    const checked = (format: string) => controls.querySelector<HTMLInputElement>(`#pf-sig-${format}`)!.checked;
+    const style = { font, bold: checked('bold'), italic: checked('italic'), underline: checked('underline') };
+    this.typedSignature = { text, style };
+    const preview = controls.querySelector<HTMLOutputElement>('output')!;
+    preview.hidden = !text.trim();
+    preview.textContent = text;
+    Object.assign(preview.style, {
+      fontFamily: `"${font}"`,
+      fontWeight: style.bold ? '700' : '400',
+      fontStyle: style.italic ? 'italic' : 'normal',
+      textDecoration: style.underline ? 'underline' : 'none',
+    });
+  }
+
+  private startSignatureFieldDrag(event: PointerEvent): void {
+    const tile = (event.target as HTMLElement).closest<HTMLButtonElement>('[data-signature-tile]');
+    if (!tile || event.button !== 0 || !event.isPrimary) return;
+    const { pointerId, clientX: startX, clientY: startY } = event;
+    let preview: HTMLDivElement | null = null;
+    const listeners = new AbortController();
+    const options = { signal: listeners.signal };
+    const finish = () => {
+      preview?.remove();
+      listeners.abort();
+    };
+    tile.setPointerCapture(pointerId);
+    tile.addEventListener('pointermove', (move) => {
+      if (move.pointerId !== pointerId) return;
+      if (!preview && Math.hypot(move.clientX - startX, move.clientY - startY) < 5) return;
+      if (!preview) {
+        preview = document.createElement('div');
+        preview.className = 'signature-field-preview';
+        preview.textContent = 'Signature field';
+        preview.setAttribute('aria-hidden', 'true');
+        document.body.append(preview);
+      }
+      preview.style.left = `${move.clientX}px`;
+      preview.style.top = `${move.clientY}px`;
+    }, options);
+    tile.addEventListener('pointerup', (up) => {
+      if (up.pointerId !== pointerId) return;
+      const dragged = !!preview;
+      finish();
+      if (!dragged) return;
+      const suppressClick = (click: MouseEvent) => click.stopImmediatePropagation();
+      tile.addEventListener('click', suppressClick, { once: true });
+      setTimeout(() => tile.removeEventListener('click', suppressClick), 0);
+      this.host.dropSignatureField(up.clientX, up.clientY);
+    }, options);
+    tile.addEventListener('lostpointercapture', finish, options);
+    tile.addEventListener('pointercancel', finish, options);
   }
 
   private parentOf(v: PanelView): PanelView {
@@ -246,6 +336,7 @@ export class ToolPanel {
     const keepFocus = active instanceof HTMLInputElement && this.body.contains(active) ? active.id : '';
     this.body.innerHTML = this.view(v);
     if (v === 'home') this.filterTools();
+    if (v === 'signatures') this.updateTypedSignature();
     if (keepFocus) (this.body.querySelector(`#${keepFocus}`) as HTMLInputElement | null)?.focus();
     if (v === 'organize') this.splitPreview();
   }
@@ -348,7 +439,7 @@ export class ToolPanel {
           `<label class="switch"><input type="checkbox" id="pf-fillable" ${store.prefs.fillable ? 'checked' : ''}/><span>Save as a fillable form</span></label>` +
           `<p class="muted small">When on, Save turns ${n + manual} box${n + manual === 1 ? '' : 'es'} into real form fields that anyone can fill in any PDF reader. Answers you typed become the field values. Round buttons on one row become one choice.</p>` +
           (rows.length ? section('Found boxes', `<ul class="mini-list">${rows.join('')}</ul>`) : '') +
-          section('Add fields by hand', toolBtn('field', 'Draw a field', 'Text field or checkbox')) +
+          section('Add fields by hand', toolBtn('field', 'Draw a field', 'Text, checkbox or digital signature') + signatureFieldTile()) +
           (doc!.hasForm ? `<p class="muted small">This file already has form fields. They are kept as they are.</p>` : '')
         );
       }
@@ -715,16 +806,39 @@ export class ToolPanel {
       ? `<button class="btn wide" type="button" data-act="sig-windows-load">${icon('certificate')}Choose Windows signing certificate</button>` +
         (windowsSigning
           ? `<label class="field-label">Windows signing certificate<select class="text-input" id="pf-sigwindows">${windowsSigning.certificates.map((cert, index) => `<option value="${index}">${esc(cert.name)} (${esc(cert.id.slice(-8))})</option>`).join('')}</select></label>` +
-            `<label class="field-label">Signature field<select class="text-input" id="pf-sigfield">${windowsSigning.fields.map((field, index) => `<option value="${index}">${esc(field)}</option>`).join('')}<option value="">Create a signature field</option></select></label>` +
+            `<label class="field-label">Signature field<select class="text-input" id="pf-sigfield">${windowsSigning.fields.map((field, index) => `<option value="${index}"${field === store.signatureField ? ' selected' : ''}>${esc(field)}</option>`).join('')}<option value="">Create a signature field</option></select></label>` +
             `<button class="btn wide" type="button" data-act="sig-windows-sign">${icon('certificate')}Sign with Windows certificate and save copy</button>`
           : '')
       : '';
     const sign =
       `<form class="stack" id="pf-sign" autocomplete="off">` +
+      signatureFieldTile() +
       `<button class="row-btn" type="button" data-act="sig-pick">${icon('certificate')}<span class="row-text"><span>${this.p12 ? esc(this.p12.name) : 'Choose certificate file'}</span><small>${this.p12 ? 'Click to choose another' : '.p12 or .pfx, with your private key'}</small></span></button>` +
       `<label class="field-label">Certificate password<input class="text-input" type="password" id="pf-sigpw" autocomplete="off"/></label>` +
       `<label class="field-label">Reason (optional)<input class="text-input" id="pf-sigreason" maxlength="120" placeholder="I approve this document"/></label>` +
       `<label class="field-label">Place (optional)<input class="text-input" id="pf-sigloc" maxlength="80"/></label>` +
+      (store.signatureField ? `<p class="muted small">Signature field: ${esc(store.signatureField)}</p>` : '') +
+      `<details class="stack"><summary>Signature appearance</summary>
+        <div class="stack" data-typed-signature>
+          <label class="field-label">Typed signature<input class="text-input" id="pf-sigtext" maxlength="80" value="${esc(this.typedSignature.text)}" /></label>
+          <label class="field-label">Script style<select class="text-input" id="pf-sigfont">${SIGNATURE_FONTS.map(({ name }) =>
+            `<option${name === this.typedSignature.style.font ? ' selected' : ''}>${name}</option>`).join('')}</select></label>
+          <div class="signature-formatting" role="group" aria-label="Signature text formatting">
+            ${(['bold', 'italic', 'underline'] as const).map((format) =>
+              `<label><input type="checkbox" id="pf-sig-${format}"${this.typedSignature.style[format] ? ' checked' : ''} />${format[0].toUpperCase() + format.slice(1)}</label>`).join('')}
+          </div>
+          <output class="typed-signature-preview" aria-label="Typed signature preview" hidden></output>
+        </div>
+        <div class="btn-row"><button type="button" class="btn" data-act="sig-draw-graphic">Draw</button>
+        <button type="button" class="btn" data-act="sig-import-graphic">Add PNG logo</button>
+        <button type="button" class="btn" data-act="sig-clear-graphic">Clear graphic</button></div>
+        <p id="pf-siggraphic" class="muted small">${esc(this.signingGraphic?.label ?? 'No graphic selected')}</p>
+        ${store.signatureField ? '<button type="button" class="btn" data-act="sig-apply-graphic">Apply visual signature only</button>' : ''}
+        <label><input type="checkbox" id="pf-sig-appearance-name" checked /> Certificate name</label>
+        <label><input type="checkbox" id="pf-sig-appearance-date" checked /> Date</label>
+        <label><input type="checkbox" id="pf-sig-appearance-reason" checked /> Reason</label>
+        <label><input type="checkbox" id="pf-sig-appearance-location" checked /> Place</label>
+      </details>` +
       section('Visible box', `<div class="seg wrap">${pos('br', 'Bottom right', true)}${pos('bl', 'Bottom left')}${pos('tr', 'Top right')}${pos('none', 'Invisible')}</div><p class="muted small">On page ${store.current + 1} (the page you are on).</p>`) +
       `<button class="btn btn-primary wide" type="submit" data-act="sig-sign">${icon('certificate')}Sign and save copy</button>` +
       windowsControls +
@@ -1178,6 +1292,44 @@ export class ToolPanel {
         (this.body.querySelector('#pf-sigpw') as HTMLInputElement | null)?.focus();
         break;
       }
+      case 'sig-place-field':
+        store.setPrefs({ fieldKind: 'signature' });
+        store.setTool('field');
+        break;
+      case 'sig-apply-graphic': {
+        const state = store.doc;
+        const field = store.signatureField;
+        if (!state || !field) return;
+        const typed = this.typedSignature.text.trim();
+        const graphic = typed ? await signatureGraphic(typed, this.typedSignature.style) : this.signingGraphic?.bytes;
+        if (!graphic) {
+          toast('Type, draw or choose a graphic first.', 'error');
+          return;
+        }
+        await this.host.busy('Applying visual signature…', () => applySignatureGraphicToDocument(state, field, graphic));
+        break;
+      }
+      case 'sig-draw-graphic':
+      case 'sig-import-graphic':
+      case 'sig-clear-graphic': {
+        if (act === 'sig-draw-graphic') {
+          const drawn = await openSignaturePad();
+          if (!drawn) return;
+          this.signingGraphic = { bytes: await signatureGraphic(drawn), label: 'Drawn signature' };
+        } else if (act === 'sig-import-graphic') {
+          const [file] = await pick('.png,image/png', false);
+          if (!file) return;
+          if (file.size > 5 * 1024 * 1024) {
+            toast('Choose a PNG smaller than 5 MB.', 'error');
+            return;
+          }
+          this.signingGraphic = { bytes: new Uint8Array(await file.arrayBuffer()), label: file.name };
+        } else this.signingGraphic = null;
+        this.body.querySelector<HTMLInputElement>('#pf-sigtext')!.value = '';
+        this.updateTypedSignature();
+        this.body.querySelector('#pf-siggraphic')!.textContent = this.signingGraphic?.label ?? 'No graphic selected';
+        break;
+      }
       case 'sig-windows-load': {
         const doc = store.doc;
         if (!doc) return;
@@ -1205,7 +1357,9 @@ export class ToolPanel {
         const certificate = act === 'sig-windows-sign' && windows && windows.doc === store.doc?.id && certIndex
           ? windows.certificates[Number(certIndex)]
           : undefined;
-        const field = certificate && fieldIndex ? windows?.fields[Number(fieldIndex)] : undefined;
+        const field = certificate && fieldIndex !== undefined
+          ? (fieldIndex ? windows?.fields[Number(fieldIndex)] : undefined)
+          : store.signatureField ?? undefined;
         if (act === 'sig-windows-sign' && !certificate) {
           toast('Choose a Windows signing certificate first.', 'error');
           return;
@@ -1217,6 +1371,10 @@ export class ToolPanel {
         const pwEl = this.body.querySelector('#pf-sigpw') as HTMLInputElement;
         const reason = (this.body.querySelector('#pf-sigreason') as HTMLInputElement).value.trim();
         const location = (this.body.querySelector('#pf-sigloc') as HTMLInputElement).value.trim();
+        const cursive = this.typedSignature.text.trim();
+        const textStyle: SignatureTextStyle = this.typedSignature.style;
+        const showDetail = (key: string) => this.body.querySelector<HTMLInputElement>(`#pf-sig-appearance-${key}`)?.checked ?? true;
+        const details = { name: showDetail('name'), date: showDetail('date'), reason: showDetail('reason'), location: showDetail('location') };
         const where = this.radio('pf-sigpos') || 'br';
         const page = store.pages[store.current];
         if (!page) return;
@@ -1248,14 +1406,17 @@ export class ToolPanel {
                 await invoke<ArrayBuffer>('sign_with_certificate', content, { headers: { 'x-nib-certificate': certificate.id } }),
               ) } }
             : { p12: this.p12!.bytes, password: pwEl.value };
-          const r = await this.host.busy('Signing…', () => signAndSave({ ...signer, field, reason, location, page: store.current, rect }));
+          const page = store.current;
+          const graphic = cursive ? await signatureGraphic(cursive, textStyle) : this.signingGraphic?.bytes;
+          const r = await this.host.busy('Signing…', () => signAndSave({ ...signer, field, reason, location, page, rect, graphic, details }));
           if (!r) return;
-          if (r.saved === 'saved') {
+          if (r.status === 'saved') {
             petSignal('signed');
-            this.signedCopy = { name: r.name, bytes: r.bytes };
+            this.signedCopy = { name: r.name, bytes: r.bytes, ref: r.ref, page, field };
             pwEl.value = '';
             toast(`Signed and saved “${r.name}”.`, 'ok');
             this.render();
+            await this.openSignedCopy();
           }
         } catch (err) {
           toast((err as Error).message, 'error');
@@ -1263,10 +1424,7 @@ export class ToolPanel {
         break;
       }
       case 'sig-open': {
-        if (!this.signedCopy) return;
-        const c = this.signedCopy;
-        await this.host.busy('Opening…', () => openBytes(c.name, c.bytes));
-        store.setPanel('signatures');
+        await this.openSignedCopy();
         break;
       }
       case 'protect': {

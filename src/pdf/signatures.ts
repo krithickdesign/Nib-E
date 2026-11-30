@@ -92,6 +92,9 @@ function rawSignatures(bytes: Uint8Array, password = ''): RawSig[] {
       if (!s) continue;
       const contents = readBytes((b, l) => m.FPDFSignatureObj_GetContents(s, b, l));
       const count = m.FPDFSignatureObj_GetByteRange(s, 0, 0);
+      const subFilter = ascii(readBytes((b, l) => m.FPDFSignatureObj_GetSubFilter(s, b, l)));
+      // PDFium enumerates empty signature fields alongside signed fields.
+      if (!contents.length && !count && !subFilter) continue;
       let range: number[] = [];
       if (count > 0) {
         const p = malloc(count * 4);
@@ -105,7 +108,7 @@ function rawSignatures(bytes: Uint8Array, password = ''): RawSig[] {
       out.push({
         contents,
         range,
-        subFilter: ascii(readBytes((b, l) => m.FPDFSignatureObj_GetSubFilter(s, b, l))),
+        subFilter,
         reason: utf16(readBytes((b, l) => m.FPDFSignatureObj_GetReason(s, b, l))),
         time: ascii(readBytes((b, l) => m.FPDFSignatureObj_GetTime(s, b, l))),
       });

@@ -6,10 +6,12 @@
 // attributes) over every byte except that space. node-forge reads the .p12
 // and makes the CMS. It is only used on the person's own certificate, never
 // to check signatures from others (see signatures.ts for that).
-import { PDFDocument, PDFHexString, PDFName, PDFNumber, PDFSignature, PDFString, StandardFonts, type PDFFont, type PDFPage, type PDFRef } from 'pdf-lib';
+import { PDFDict, PDFDocument, PDFHexString, PDFName, PDFNumber, PDFRef, PDFSignature, PDFStream, PDFString, StandardFonts, type PDFFont, type PDFImage, type PDFPage } from 'pdf-lib';
 import { isWinAnsi } from './core';
 
 interface SignaturePlacement {
+  graphic?: Uint8Array;
+  details?: { name: boolean; date: boolean; reason: boolean; location: boolean };
   /** An existing unsigned signature field, when signing a form. */
   field?: string;
   reason?: string;
@@ -33,6 +35,115 @@ export async function unsignedSignatureFields(bytes: Uint8Array): Promise<string
   return doc.getForm().getFields()
     .filter((field) => field instanceof PDFSignature && !field.acroField.dict.has(PDFName.of('V')))
     .map((field) => field.getName());
+}
+
+interface SignatureBox {
+  field: string;
+  digital: boolean;
+  page: number;
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
+type SignatureWidget = ReturnType<PDFSignature['acroField']['getWidgets']>[number];
+
+function hasVisualSignature(widget: SignatureWidget): boolean {
+  const appearance = widget.AP()?.lookupMaybe(PDFName.of('N'), PDFDict, PDFStream);
+  if (!(appearance instanceof PDFStream)) return false;
+  const resources = appearance.dict.lookupMaybe(PDFName.of('Resources'), PDFDict);
+  // The appearance of a Nib-E visual signature has only the Graphic image resource.
+  return !!resources && !resources.has(PDFName.of('Font'))
+    && !!resources.lookupMaybe(PDFName.of('XObject'), PDFDict)?.has(PDFName.of('Graphic'));
+}
+
+export async function signedSignatureBoxes(bytes: Uint8Array, signed: boolean | 'removable' = true): Promise<SignatureBox[]> {
+  const doc = await PDFDocument.load(bytes, { updateMetadata: false, ignoreEncryption: true });
+  if (doc.isEncrypted) return [];
+  const fields = doc.getForm().getFields().filter((field) => field instanceof PDFSignature);
+  const boxes: SignatureBox[] = [];
+  const pages = doc.getPages();
+  for (const field of fields) {
+    const digital = field.acroField.dict.has(PDFName.of('V'));
+    if (signed !== 'removable' && digital !== signed) continue;
+    for (const widget of field.acroField.getWidgets()) {
+      if (signed === 'removable' && !digital && !hasVisualSignature(widget)) continue;
+      const page = pages.findIndex((p) => p.ref === widget.P()
+        || p.node.Annots()?.asArray().some((ref) => doc.context.lookup(ref) === widget.dict));
+      if (page < 0) continue;
+      const rect = widget.getRectangle();
+      const crop = pages[page].getCropBox();
+      boxes.push({
+        field: field.getName(), page, digital,
+        x: rect.x - crop.x, y: crop.y + crop.height - rect.y - rect.height,
+        width: rect.width, height: rect.height,
+      });
+    }
+  }
+  return boxes;
+}
+
+export async function removePdfSignature(bytes: Uint8Array, name: string): Promise<Uint8Array> {
+  const doc = await PDFDocument.load(bytes, { updateMetadata: false });
+  const form = doc.getForm();
+  const field = form.getFieldMaybe(name);
+  if (!(field instanceof PDFSignature)) throw new Error('This signature is no longer available.');
+  const value = field.acroField.dict.get(PDFName.of('V'));
+  const widgets = field.acroField.getWidgets();
+  if (!value && !widgets.some(hasVisualSignature)) throw new Error('This signature is no longer available.');
+  if (form.getFields().some((other) => other.ref !== field.ref
+    && other instanceof PDFSignature && other.acroField.dict.has(PDFName.of('V')))) {
+    throw new Error('Removing this signature would invalidate another signature in the PDF.');
+  }
+  field.acroField.dict.delete(PDFName.of('V'));
+  for (const widget of widgets) {
+    const { width, height } = widget.getRectangle();
+    widget.setNormalAppearance(blankSignatureAppearance(doc, width, height));
+  }
+  if (value instanceof PDFRef) doc.context.delete(value);
+  return doc.save({ updateFieldAppearances: false });
+}
+
+export async function applyUnsignedSignatureGraphic(bytes: Uint8Array, name: string, png: Uint8Array): Promise<Uint8Array> {
+  const doc = await PDFDocument.load(bytes, { updateMetadata: false });
+  const form = doc.getForm();
+  const field = form.getFieldMaybe(name);
+  if (!(field instanceof PDFSignature) || field.acroField.dict.has(PDFName.of('V'))) {
+    throw new Error('Choose an unsigned signature field first.');
+  }
+  if (form.getFields().some((other) => other instanceof PDFSignature && other.acroField.dict.has(PDFName.of('V')))) {
+    throw new Error('Changing this document would invalidate an existing digital signature.');
+  }
+  const graphic = await doc.embedPng(png);
+  for (const widget of field.acroField.getWidgets()) {
+    const { width, height } = widget.getRectangle();
+    if (width > 0 && height > 0) {
+      widget.setNormalAppearance(appearance(doc, undefined, undefined, width, height, [], graphic));
+    }
+  }
+  return doc.save({ updateFieldAppearances: false });
+}
+
+function blankSignatureAppearance(doc: PDFDocument, width: number, height: number): PDFRef {
+  const frame = width > 1 && height > 1
+    ? `q 0.95 0.97 1 rg 0 0 ${width} ${height} re f 0.3 0.4 0.65 RG 0.8 w 0.4 0.4 ${width - 0.8} ${height - 0.8} re S Q`
+    : '';
+  return doc.context.register(doc.context.stream(frame, { Type: 'XObject', Subtype: 'Form', BBox: [0, 0, width, height] }));
+}
+
+export function addSignatureField(doc: PDFDocument, page: PDFPage, name: string, rect: { x: number; y: number; w: number; h: number }): void {
+  const { x, y, w, h } = rect;
+  const widget = doc.context.obj({
+    Type: 'Annot', Subtype: 'Widget', FT: 'Sig', T: PDFHexString.fromText(name),
+    Rect: [x, y, x + w, y + h], F: 4, P: page.ref,
+    AP: { N: blankSignatureAppearance(doc, w, h) },
+  });
+  const ref = doc.context.register(widget);
+  page.node.addAnnot(ref);
+  const form = doc.catalog.getOrCreateAcroForm();
+  form.addField(ref);
+  form.dict.set(PDFName.of('SigFlags'), PDFNumber.of(1));
 }
 
 export interface Signer {
@@ -144,24 +255,30 @@ function fieldName(doc: PDFDocument): string {
 }
 
 /** The visible box: a thin frame with "Digitally signed by …", the date and the reason. */
-function appearance(doc: PDFDocument, font: PDFFont, bold: PDFFont, w: number, h: number, lines: { text: string; bold?: boolean }[]): PDFRef {
+function appearance(doc: PDFDocument, font: PDFFont | undefined, bold: PDFFont | undefined, w: number, h: number, lines: { text: string; bold?: boolean }[], graphic?: PDFImage): PDFRef {
   const pad = Math.min(6, h * 0.12);
   const rows = lines.length;
-  let size = Math.min(11, (h - pad * 2) / (rows * 1.25));
+  const graphicWidth = graphic ? (rows ? w * 0.4 : w) : 0;
+  const textX = pad + graphicWidth;
+  let size = Math.min(11, (h - pad * 2) / (Math.max(1, rows) * 1.25));
   for (const l of lines) {
-    const f = l.bold ? bold : font;
-    const fit = (w - pad * 2) / Math.max(1, f.widthOfTextAtSize(l.text, 1));
+    const f = (l.bold ? bold : font)!;
+    const fit = (w - textX - pad) / Math.max(1, f.widthOfTextAtSize(l.text, 1));
     size = Math.min(size, fit);
   }
-  size = Math.max(4, size);
+  size = Math.max(1, size);
   const lead = size * 1.25;
   const total = lead * rows;
   let y = h / 2 + total / 2 - size;
   let ops = `q 0.94 0.96 1 rg 0 0 ${w} ${h} re f 0.25 0.35 0.75 RG 0.8 w 0.4 0.4 ${w - 0.8} ${h - 0.8} re S Q\n`;
+  if (graphic) {
+    const image = graphic.scaleToFit(Math.max(1, graphicWidth - pad * 2), Math.max(1, h - pad * 2));
+    ops += `q ${image.width} 0 0 ${image.height} ${(graphicWidth - image.width) / 2} ${(h - image.height) / 2} cm /Graphic Do Q\n`;
+  }
   ops += 'BT 0.1 0.12 0.2 rg\n';
   for (const l of lines) {
-    const enc = (l.bold ? bold : font).encodeText(l.text).toString();
-    ops += `/${l.bold ? 'F2' : 'F1'} ${size.toFixed(2)} Tf 1 0 0 1 ${pad.toFixed(2)} ${y.toFixed(2)} Tm ${enc} Tj\n`;
+    const enc = (l.bold ? bold : font)!.encodeText(l.text).toString();
+    ops += `/${l.bold ? 'F2' : 'F1'} ${size.toFixed(2)} Tf 1 0 0 1 ${textX.toFixed(2)} ${y.toFixed(2)} Tm ${enc} Tj\n`;
     y -= lead;
   }
   ops += 'ET';
@@ -169,7 +286,7 @@ function appearance(doc: PDFDocument, font: PDFFont, bold: PDFFont, w: number, h
     Type: 'XObject',
     Subtype: 'Form',
     BBox: [0, 0, w, h],
-    Resources: { Font: { F1: font.ref, F2: bold.ref } },
+    Resources: { ...(font && bold ? { Font: { F1: font.ref, F2: bold.ref } } : {}), ...(graphic ? { XObject: { Graphic: graphic.ref } } : {}) },
   });
   return doc.context.register(stream);
 }
@@ -201,6 +318,16 @@ async function addPlaceholder(bytes: Uint8Array, opts: SignOptions, who: string,
   if (opts.location) sig.set(PDFName.of('Location'), PDFHexString.fromText(opts.location));
   if (opts.contact) sig.set(PDFName.of('ContactInfo'), PDFHexString.fromText(opts.contact));
   const sigRef = ctx.register(sig);
+  const graphic = opts.graphic ? await doc.embedPng(opts.graphic) : undefined;
+  const details = opts.details ?? { name: true, date: true, reason: true, location: true };
+  const lines: { text: string; bold?: boolean }[] = [];
+  if (details.name) lines.push({ text: winAnsi(`Digitally signed by ${who}`), bold: true });
+  if (details.date) {
+    const date = when.toISOString();
+    lines.push({ text: `Date: ${date.slice(0, 10)} ${date.slice(11, 16)} UTC` });
+  }
+  if (details.reason && opts.reason) lines.push({ text: winAnsi(`Reason: ${opts.reason}`) });
+  if (details.location && opts.location) lines.push({ text: winAnsi(`Location: ${opts.location}`) });
 
   const form = doc.getForm();
   const acroForm = doc.catalog.getOrCreateAcroForm();
@@ -218,10 +345,7 @@ async function addPlaceholder(bytes: Uint8Array, opts: SignOptions, who: string,
     for (const widget of field.acroField.getWidgets()) {
       const { width, height } = widget.getRectangle();
       if (width > 0 && height > 0) {
-        widget.setNormalAppearance(appearance(doc, font, bold, width, height, [
-          { text: winAnsi(`Digitally signed by ${who}`), bold: true },
-          { text: when.toISOString().slice(0, 10) },
-        ]));
+        widget.setNormalAppearance(appearance(doc, font, bold, width, height, lines, graphic));
       }
     }
     return doc.save({ useObjectStreams: false, addDefaultPage: false, updateFieldAppearances: false });
@@ -237,13 +361,7 @@ async function addPlaceholder(bytes: Uint8Array, opts: SignOptions, who: string,
     const x0 = box.x + x;
     const y1 = box.y + box.height - y;
     rect = [x0, y1 - h, x0 + w, y1];
-    const lines = [
-      { text: winAnsi(`Digitally signed by ${who}`), bold: true },
-      { text: `Date: ${pdfDateString(when).slice(2, 6)}-${pdfDateString(when).slice(6, 8)}-${pdfDateString(when).slice(8, 10)} ${pdfDateString(when).slice(10, 12)}:${pdfDateString(when).slice(12, 14)} UTC` },
-    ];
-    if (opts.reason) lines.push({ text: winAnsi(`Reason: ${opts.reason}`) });
-    if (opts.location) lines.push({ text: winAnsi(`Location: ${opts.location}`) });
-    ap = appearance(doc, font, bold, w, h, lines);
+    ap = appearance(doc, font, bold, w, h, lines, graphic);
   } else {
     ap = ctx.register(ctx.stream('', { Type: 'XObject', Subtype: 'Form', BBox: [0, 0, 0, 0] }));
   }
