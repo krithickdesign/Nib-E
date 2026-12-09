@@ -104,6 +104,12 @@ const P: Record<string, string> = {
   word: '<path d="M14 3.5H7a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8.5z"/><path d="M14 3.5v5h5M8 12l1.5 5 2.5-4 2.5 4 1.5-5"/>',
   compare: '<rect x="3.5" y="4.5" width="7.5" height="15" rx="1.5"/><rect x="13" y="4.5" width="7.5" height="15" rx="1.5"/><path d="M6 9h2.5M15.5 9H18M15.5 12.5H18"/>',
   measure: '<path d="m3.5 16.5 13-13 4 4-13 13z"/><path d="m7 13 2 2M10 10l2 2M13 7l2 2"/>',
+  chevU: '<path d="m6 14.5 6-6 6 6"/>',
+  timer: '<circle cx="12" cy="13.5" r="7"/><path d="M12 9.5v4l2.5 2M9.5 3.5h5"/>',
+  split: '<path d="M14 3.5H7a2 2 0 0 0-2 2v4M19 8.5v1M14 3.5v5h5M5 14.5v4a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-4"/><path d="M3 12h3M9 12h2M14 12h2M19 12h2"/>',
+  pet: '<path d="M12 3.5c2.6 3.4 6.5 6.4 6.5 10.5a6.5 6.5 0 0 1-13 0c0-4.1 3.9-7.1 6.5-10.5z"/><circle cx="9.7" cy="13.8" r=".9" fill="currentColor"/><circle cx="14.3" cy="13.8" r=".9" fill="currentColor"/><path d="M10.4 16.6q1.6 1.2 3.2 0"/>',
+  prev: '<path d="m6 14.5 6-6 6 6"/>',
+  next: '<path d="m6 9.5 6 6 6-6"/>',
   certificate: '<circle cx="12" cy="9" r="5"/><path d="m9 13.5-1.5 7L12 18l4.5 2.5-1.5-7"/>',
 };
 

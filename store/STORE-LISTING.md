@@ -70,23 +70,16 @@ Nib-E is free and open source (MIT licence).
 
 **What's new in this version** (≤ 1500 characters; update every release):
 ```
-Version 0.6.3
-• Crop pages: drag over the part to keep, for one page or all pages.
-• Redaction: mark the same area on every page in one go (off by default). After redacting you stay on the same page.
-• Turned pages: answers in form fields now read the same way as the labels; text you edit turns with the page.
-• Nib-E opens with the Select tool, so nothing gets drawn by accident.
-• Full page mode: the tool bar hides and comes back at the bottom edge.
-• Select and copy text with the Select tool, also on scans after text recognition.
-• Forms: every field kind works (character boxes, dropdowns, lists, multi-line, Reset); typing on a field always fills it.
-• Rename changes the file itself. Page layout button next to the zoom. Sharper icons.
-• Edit existing text: click a line in the PDF and type. Font, size, colour and alignment stay the same.
-• Digital signatures: sign with your own certificate (.p12/.pfx) and check the signatures in a PDF.
-• Text recognition (OCR) makes scanned pages searchable.
-• Print check for print shops: fonts, image sharpness, colours, bleed.
-• Two-page view with title page, zoom slider, page-turn keys.
-• More fonts, copy and paste, duplicate, alignment.
-• Attachments and PDF portfolios, clearer messages for special PDF forms.
-• Now in German, Spanish, French, Portuguese and Italian.
+Version 0.7.0
+• Find (Ctrl+F): search the text of your PDF from the tool bar at the bottom.
+• Toolbox search: type what you want to do, like "split" or "password".
+• Split a PDF into several files: every few pages or by page numbers.
+• Meet Nibby, an optional desk pet. It keeps you company while you work and earns ink drops for snacks, hats and a little house. Off until you say hello.
+• Focus timer in the tool bar (25/5 or 50/10), on its own or with Nibby.
+• Protected PDFs: adding form fields or signing works now.
+• One bar at the top with the window buttons. F11 for full page, Esc closes menus, hide the tool bar with one click, the logo opens a PDF in a new tab.
+• New users start at 125 % interface size.
+• From 0.6: crop pages, redaction on all pages, select and copy text, edit existing text, digital signatures, text recognition (OCR), print check, six languages.
 ```
 
 **Product features** (one per line, up to 20, ≤ 200 characters each):
@@ -219,22 +212,16 @@ Nib-E ist kostenlos und Open Source (MIT-Lizenz).
 
 **Neuigkeiten in dieser Version** (≤ 1500 Zeichen; bei jedem Release aktualisieren):
 ```
-Version 0.6.3
-• Seiten zuschneiden: über den Teil ziehen, der bleiben soll, für eine oder alle Seiten.
-• Schwärzen: denselben Bereich auf allen Seiten auf einmal markieren (standardmäßig aus). Danach bleiben Sie auf derselben Seite.
-• Gedrehte Seiten: Antworten in Formularfeldern laufen wie die Beschriftungen; bearbeiteter Text dreht sich mit.
-• Nib-E startet mit dem Auswahlwerkzeug, damit nichts versehentlich gezeichnet wird.
-• Vollbild: die Werkzeugleiste blendet sich aus und erscheint am unteren Rand.
-• Text mit dem Auswahlwerkzeug markieren und kopieren, auch bei Scans nach der Texterkennung.
-• Formulare: alle Feldarten funktionieren (Zeichenkästchen, Auswahllisten, Mehrfachauswahl, mehrzeilig, Zurücksetzen); Tippen auf ein Feld füllt es immer aus.
-• Umbenennen ändert die Datei selbst. Seitenlayout-Knopf neben dem Zoom. Schärfere Symbole.
-• Nib-E gibt es jetzt auf Deutsch (und auf Spanisch, Französisch, Portugiesisch und Italienisch).
-• Vorhandenen Text bearbeiten: Zeile im PDF anklicken und tippen. Schrift, Größe, Farbe und Ausrichtung bleiben gleich.
-• Digitale Signaturen: mit eigenem Zertifikat (.p12/.pfx) signieren und Signaturen prüfen.
-• Texterkennung (OCR) macht gescannte Seiten durchsuchbar.
-• Druckprüfung für Druckereien: Schriften, Bildschärfe, Farben, Anschnitt.
-• Zweiseitenansicht mit Titelseite, Zoom-Regler, Umblättern per Taste.
-• Mehr Schriften, Kopieren und Einfügen, Duplizieren, Ausrichtung.
+Version 0.7.0
+• Suchen (Strg+F): den Text Ihres PDFs über die Werkzeugleiste unten durchsuchen.
+• Suche im Werkzeugkasten: eintippen, was Sie tun möchten, etwa „teilen“ oder „Passwort“.
+• PDF in mehrere Dateien teilen: alle paar Seiten oder nach Seitenzahlen.
+• Das ist Nibby, ein optionales Schreibtisch-Haustier. Es leistet Ihnen beim Arbeiten Gesellschaft und sammelt Tintentropfen für Snacks, Mützen und ein Häuschen. Aus, bis Sie Hallo sagen.
+• Fokus-Timer in der Werkzeugleiste (25/5 oder 50/10), allein oder mit Nibby.
+• Geschützte PDFs: Formularfelder hinzufügen und signieren funktioniert jetzt.
+• Eine Leiste oben mit den Fensterknöpfen. F11 für die ganze Seite, Esc schließt Menüs, Werkzeugleiste mit einem Klick ausblenden, das Logo öffnet ein PDF in einem neuen Tab.
+• Neue Nutzer starten mit 125 % Oberflächengröße.
+• Seit 0.6: Seiten zuschneiden, Schwärzen auf allen Seiten, Text markieren und kopieren, vorhandenen Text bearbeiten, digitale Signaturen, Texterkennung (OCR), Druckprüfung, sechs Sprachen.
 ```
 
 **Produktfunktionen** (eine pro Zeile, bis zu 20, je ≤ 200 Zeichen):
@@ -357,14 +344,16 @@ Idiomas: español, inglés, alemán, francés, portugués (Brasil), italiano. Ni
 
 **Novedades de esta versión:**
 ```
-Versión 0.6.3
-• Recorta páginas; tacha la misma zona en todas las páginas a la vez; los campos de formulario en páginas giradas se leen derechos; Nib-E abre con la herramienta de selección; en pantalla completa la barra de herramientas se oculta.
-• Selecciona y copia texto con la herramienta de selección; formularios con todos los tipos de campo; renombrar cambia el archivo.
-• Nib-E ahora está en español (y en alemán, francés, portugués e italiano).
-• Edita el texto existente del PDF con su propia fuente.
-• Firmas digitales: firma con certificado y comprueba firmas.
-• Reconocimiento de texto (OCR) para escaneos.
-• Comprobación de impresión, vista de dos páginas, más fuentes, copiar y pegar.
+Versión 0.7.0
+• Buscar (Ctrl+F): busca en el texto de tu PDF desde la barra de herramientas de abajo.
+• Búsqueda en la Caja de herramientas: escribe lo que quieres hacer, como "dividir" o "contraseña".
+• Divide un PDF en varios archivos: cada pocas páginas o por números de página.
+• Te presentamos a Nibby, una mascota de escritorio opcional. Te acompaña mientras trabajas y gana gotas de tinta para snacks, gorros y una casita. Apagada hasta que la saludes.
+• Temporizador de concentración en la barra de herramientas (25/5 o 50/10), solo o con Nibby.
+• PDF protegidos: ya se pueden añadir campos de formulario y firmar.
+• Una sola barra arriba con los botones de la ventana. F11 para página completa, Esc cierra menús, oculta la barra de herramientas con un clic, el logo abre un PDF en una pestaña nueva.
+• Los usuarios nuevos empiezan con la interfaz al 125 %.
+• Desde 0.6: recortar páginas, censura en todas las páginas, seleccionar y copiar texto, editar texto existente, firmas digitales, reconocimiento de texto (OCR), comprobación de impresión, seis idiomas.
 ```
 
 **Características del producto:**
@@ -440,14 +429,16 @@ Langues : français, anglais, allemand, espagnol, portugais (Brésil), italien. 
 
 **Nouveautés de cette version :**
 ```
-Version 0.6.3
-• Rognez les pages ; caviardez la même zone sur toutes les pages d'un coup ; les champs de formulaire des pages pivotées se lisent à l'endroit ; Nib-E s'ouvre avec l'outil de sélection ; en plein écran, la barre d'outils se masque.
-• Sélectionnez et copiez le texte avec l'outil de sélection ; formulaires avec tous les types de champs ; renommer change le fichier.
-• Nib-E est maintenant en français (et en allemand, espagnol, portugais et italien).
-• Modifiez le texte existant du PDF dans sa propre police.
-• Signatures numériques : signer avec un certificat, vérifier les signatures.
-• Reconnaissance de texte (OCR) pour les scans.
-• Contrôle d'impression, affichage deux pages, plus de polices, copier-coller.
+Version 0.7.0
+• Rechercher (Ctrl+F) : cherchez dans le texte de votre PDF depuis la barre d'outils en bas.
+• Recherche dans la Boîte à outils : tapez ce que vous voulez faire, comme « diviser » ou « mot de passe ».
+• Divisez un PDF en plusieurs fichiers : toutes les quelques pages ou par numéros de page.
+• Voici Nibby, un animal de bureau facultatif. Il vous tient compagnie pendant que vous travaillez et gagne des gouttes d'encre pour des friandises, des bonnets et une petite maison. Désactivé jusqu'à ce que vous lui disiez bonjour.
+• Minuteur de concentration dans la barre d'outils (25/5 ou 50/10), seul ou avec Nibby.
+• PDF protégés : ajouter des champs de formulaire ou signer fonctionne désormais.
+• Une seule barre en haut avec les boutons de la fenêtre. F11 pour la pleine page, Échap ferme les menus, masquez la barre d'outils d'un clic, le logo ouvre un PDF dans un nouvel onglet.
+• Les nouveaux utilisateurs démarrent avec l'interface à 125 %.
+• Depuis 0.6 : rogner les pages, caviardage sur toutes les pages, sélectionner et copier du texte, modifier le texte existant, signatures numériques, reconnaissance de texte (OCR), contrôle d'impression, six langues.
 ```
 
 **Fonctionnalités du produit :**
@@ -523,14 +514,16 @@ Idiomas: português (Brasil), inglês, alemão, espanhol, francês, italiano. O 
 
 **Novidades desta versão:**
 ```
-Versão 0.6.3
-• Recorte páginas; tarje a mesma área em todas as páginas de uma vez; campos de formulário em páginas giradas ficam na direção certa; o Nib-E abre com a ferramenta de seleção; em tela cheia a barra de ferramentas se esconde.
-• Selecione e copie texto com a ferramenta de seleção; formulários com todos os tipos de campo; renomear altera o arquivo.
-• O Nib-E agora está em português (e em alemão, espanhol, francês e italiano).
-• Edite o texto existente do PDF na própria fonte dele.
-• Assinaturas digitais: assine com certificado e verifique assinaturas.
-• Reconhecimento de texto (OCR) para digitalizações.
-• Verificação de impressão, visualização em duas páginas, mais fontes, copiar e colar.
+Versão 0.7.0
+• Localizar (Ctrl+F): busque no texto do seu PDF pela barra de ferramentas embaixo.
+• Busca na Caixa de ferramentas: digite o que quer fazer, como "dividir" ou "senha".
+• Divida um PDF em vários arquivos: a cada poucas páginas ou por números de página.
+• Conheça o Nibby, um pet de mesa opcional. Ele faz companhia enquanto você trabalha e ganha gotas de tinta para lanches, gorros e uma casinha. Desligado até você dizer oi.
+• Timer de foco na barra de ferramentas (25/5 ou 50/10), sozinho ou com o Nibby.
+• PDFs protegidos: adicionar campos de formulário e assinar agora funciona.
+• Uma só barra no topo com os botões da janela. F11 para página inteira, Esc fecha menus, oculte a barra de ferramentas com um clique, o logo abre um PDF em uma nova aba.
+• Novos usuários começam com a interface em 125 %.
+• Desde a 0.6: recortar páginas, tarja em todas as páginas, selecionar e copiar texto, editar texto existente, assinaturas digitais, reconhecimento de texto (OCR), verificação de impressão, seis idiomas.
 ```
 
 **Recursos do produto:**
@@ -606,14 +599,16 @@ Lingue: italiano, inglese, tedesco, spagnolo, francese, portoghese (Brasile). Ni
 
 **Novità di questa versione:**
 ```
-Versione 0.6.3
-• Ritaglia le pagine; oscura la stessa area su tutte le pagine in una volta; i campi dei moduli sulle pagine ruotate si leggono dritti; Nib-E si apre con lo strumento di selezione; a schermo intero la barra degli strumenti si nasconde.
-• Seleziona e copia il testo con lo strumento di selezione; moduli con tutti i tipi di campo; rinominare cambia il file.
-• Nib-E ora è in italiano (e in tedesco, spagnolo, francese e portoghese).
-• Modifica il testo esistente del PDF con il suo carattere.
-• Firme digitali: firma con certificato e verifica le firme.
-• Riconoscimento del testo (OCR) per le scansioni.
-• Controllo di stampa, vista a due pagine, più caratteri, copia e incolla.
+Versione 0.7.0
+• Trova (Ctrl+F): cerca nel testo del tuo PDF dalla barra degli strumenti in basso.
+• Ricerca negli Strumenti: scrivi cosa vuoi fare, come "dividi" o "password".
+• Dividi un PDF in più file: ogni tot pagine o per numeri di pagina.
+• Ecco Nibby, un animaletto da scrivania facoltativo. Ti tiene compagnia mentre lavori e guadagna gocce d'inchiostro per snack, cappelli e una casetta. Spento finché non lo saluti.
+• Timer di concentrazione nella barra degli strumenti (25/5 o 50/10), da solo o con Nibby.
+• PDF protetti: ora si possono aggiungere campi modulo e firmare.
+• Una sola barra in alto con i pulsanti della finestra. F11 per la pagina intera, Esc chiude i menu, nascondi la barra degli strumenti con un clic, il logo apre un PDF in una nuova scheda.
+• I nuovi utenti partono con l'interfaccia al 125 %.
+• Dalla 0.6: ritaglia pagine, oscuramento su tutte le pagine, seleziona e copia testo, modifica testo esistente, firme digitali, riconoscimento del testo (OCR), controllo di stampa, sei lingue.
 ```
 
 **Funzionalità del prodotto:**

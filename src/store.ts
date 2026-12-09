@@ -48,6 +48,7 @@ export type PanelView =
   | 'ocr'
   | 'hf'
   | 'wm'
+  | 'pet'
   | 'settings';
 
 export interface DocState {
@@ -215,7 +216,8 @@ const BASE_PREFS: Prefs = {
   rasterize: false,
   leftOpen: true,
   rightOpen: true,
-  uiScale: 1.5,
+  /** 125 %: a middle ground between the old 150 % and 100 % (people found 150 % too big). */
+  uiScale: 1.25,
   spellcheck: true,
   spellLang: '',
   keepBackup: true,

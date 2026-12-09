@@ -91,7 +91,8 @@ const SLIDES: Slide[] = [
     body: `<ul class="help-points compact">
         <li>${icon('settings')}<span><strong>Text too small or too big?</strong> Toolbox → Settings → Interface size.</span></li>
         <li>${icon('text')}<span><strong>Spelling:</strong> words you type are checked. Right-click a word underlined in red for suggestions.</span></li>
-        <li>${icon('undo')}<span>${kbd('Ctrl')} ${kbd('Z')} undo · ${kbd('Ctrl')} ${kbd('S')} save · ${kbd('Ctrl')} ${kbd('P')} print · ${kbd('F')} full page · ${kbd('P')} pen · ${kbd('T')} text · ${kbd('H')} hand</span></li>
+        <li>${icon('undo')}<span>${kbd('Ctrl')} ${kbd('Z')} undo · ${kbd('Ctrl')} ${kbd('S')} save · ${kbd('Ctrl')} ${kbd('F')} find · ${kbd('Ctrl')} ${kbd('P')} print · ${kbd('F')} or ${kbd('F11')} full page · ${kbd('Esc')} close menus · ${kbd('P')} pen · ${kbd('T')} text · ${kbd('H')} hand</span></li>
+        <li>${icon('search')}<span><strong>Looking for a tool?</strong> Type in the search box at the top of the Toolbox, for example “split” or “password”.</span></li>
         <li>${icon('help')}<span>This tour is always under <strong>Help</strong> at the top.</span></li>
       </ul>`,
   },

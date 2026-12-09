@@ -11,7 +11,7 @@ import { imagesToPdf, pagesToImages, zip, type PageImage } from './pdf/images';
 import { normaliseImage } from './pdf/raster';
 import { findText, readPageChars, type PChar } from './pdf/text';
 import { backgroundAround, findLine, type FoundLine } from './pdf/retype';
-import { engine, free, heap, malloc, openRaw, pdfium, PDF_ERR_PASSWORD, PdfOpenError, type RawDoc } from './pdf/pdfium';
+import { engine, free, heap, malloc, newRawDoc, openRaw, pdfium, PDF_ERR_PASSWORD, PdfOpenError, saveRaw, withInts, type RawDoc } from './pdf/pdfium';
 import { saveFile, type FileRef, type SaveResult } from './platform/files';
 import { readBookData, type BookData } from './pdf/nibdata';
 import { flattenPdf } from './pdf/redact';
@@ -30,6 +30,12 @@ export function setPasswordAsker(fn: PasswordAsker): void {
 }
 
 export class Cancelled extends Error {}
+
+let unprotectNotice: () => void = () => undefined;
+/** Shown when a saved copy had to drop the file's password protection (form fields, signing). */
+export function setUnprotectNotice(fn: () => void): void {
+  unprotectNotice = fn;
+}
 
 const passwords = new Map<string, string>();
 
@@ -408,6 +414,8 @@ export interface ExportOptions {
   /** Turn annotations and form fields into fixed page content. */
   flatten?: boolean;
   state?: DocState;
+  /** Save without the file's password protection (needed for certificate signing). */
+  unprotect?: boolean;
 }
 
 export async function exportPdf(opts: ExportOptions = {}): Promise<Uint8Array> {
@@ -427,6 +435,8 @@ export async function exportPdf(opts: ExportOptions = {}): Promise<Uint8Array> {
     fileName: baseName(state),
     fillable: opts.plain ? false : (opts.fillable ?? store.prefs.fillable),
     fieldsFor: (p) => store.fieldsFor(p),
+    unprotect: opts.unprotect,
+    onUnprotect: () => unprotectNotice(),
   });
   return opts.flatten ? flattenPdf(bytes) : bytes;
 }
@@ -455,6 +465,38 @@ export function writtenNotes(state: DocState | null = store.doc): number {
 export async function saveSelection(keys: string[]): Promise<SaveResult> {
   const bytes = await exportPdf({ keys, includeNotes: false });
   return saveFile(outputName(keys.length === 1 ? 'page' : `${keys.length} pages`), bytes);
+}
+
+/**
+ * Split into files: each group of pages (0-based, in the current order and
+ * with every change) becomes its own PDF; all of them go into one ZIP file.
+ */
+export async function splitAndSave(groups: number[][]): Promise<SaveResult> {
+  const state = store.doc;
+  if (!state) throw new Error('Open a PDF first.');
+  if (groups.length < 2) throw new Error('That makes just one file: there is nothing to split.');
+  const bytes = await exportPdf({ includeNotes: false });
+  const m = pdfium();
+  const base = baseName(state);
+  const files: { name: string; bytes: Uint8Array }[] = [];
+  const src = openRaw(bytes);
+  try {
+    if (m.EPDF_IsEncrypted(src.doc)) unprotectNotice();
+    for (const g of groups) {
+      const out = newRawDoc();
+      try {
+        const ok = withInts(g, (ptr) => m.FPDF_ImportPagesByIndex(out.doc, src.doc, ptr, g.length, 0));
+        if (!ok) throw new Error('Could not copy the pages into a new file.');
+        const label = g.length === 1 ? `page ${g[0] + 1}` : `pages ${g[0] + 1}-${g[g.length - 1] + 1}`;
+        files.push({ name: `${base} - ${label}.pdf`, bytes: saveRaw(out.doc) });
+      } finally {
+        out.close();
+      }
+    }
+  } finally {
+    src.close();
+  }
+  return saveFile(`${base} (split).zip`, zip(files), 'application/zip');
 }
 
 export async function saveNotes(): Promise<SaveResult> {
@@ -590,7 +632,7 @@ export function documentSignatures(state: DocState | null = store.doc): Promise<
 
 /** Signs the document as it is now with a certificate file and saves a signed copy. */
 export async function signAndSave(opts: SignOptions): Promise<{ saved: SaveResult; name: string; bytes: Uint8Array }> {
-  const bytes = await exportPdf({ includeNotes: false });
+  const bytes = await exportPdf({ includeNotes: false, unprotect: true });
   const signed = await signPdf(bytes, opts);
   const name = outputName('signed');
   const saved = await saveFile(name, signed);

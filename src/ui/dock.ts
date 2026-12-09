@@ -19,6 +19,8 @@ export interface DockHost {
   zoomTo(z: number): void;
   fit(mode: 'width' | 'page'): void;
   applyRedactions(): void;
+  /** Hides the whole tool bar (a small button brings it back). */
+  hide(): void;
 }
 
 function swatches(colors: string[], current: string, prop: string): string {
@@ -56,19 +58,25 @@ export class Dock {
         <button class="icon-btn" type="button" data-act="redo" title="Redo (Ctrl+Shift+Z)" aria-label="Redo">${icon('redo')}</button>
       </div>
       <button class="tool dock-more" type="button" data-act="more" title="Toolbox" aria-label="Toolbox">${icon('tools')}</button>
+      <span class="dock-sep" aria-hidden="true"></span>
+      <div class="dock-group dock-find"></div>
+      <div class="dock-group dock-timer"></div>
       <span class="dock-sep dock-zoom-sep" aria-hidden="true"></span>
       <div class="dock-group dock-zoom">
         <button class="icon-btn" type="button" data-act="zout" title="Zoom out (Ctrl −)" aria-label="Zoom out">${icon('minus')}</button>
         <button class="zoom-label" type="button" data-act="view" title="View: zoom, fit, two pages" aria-haspopup="dialog" aria-expanded="false"></button>
         <button class="icon-btn" type="button" data-act="zin" title="Zoom in (Ctrl +)" aria-label="Zoom in">${icon('plus')}</button>
         <button class="icon-btn dock-layout" type="button" data-act="layout"></button>
-      </div>`;
+      </div>
+      <button class="icon-btn sm dock-hide" type="button" data-act="hide" title="Hide the tool bar" aria-label="Hide the tool bar">${icon('chevD')}</button>`;
     this.toolsEl = root.querySelector('.dock-tools')!;
     this.optsEl = root.querySelector('.dock-opts')!;
     this.undoBtn = root.querySelector('[data-act="undo"]')!;
     this.redoBtn = root.querySelector('[data-act="redo"]')!;
     this.zoomLabel = root.querySelector('.zoom-label')!;
     this.layoutBtn = root.querySelector('.dock-layout')!;
+    this.findSlot = root.querySelector('.dock-find')!;
+    this.timerSlot = root.querySelector('.dock-timer')!;
     // View options float above the dock (the dock itself scrolls sideways on small screens).
     this.pop = document.createElement('div');
     this.pop.className = 'view-pop';
@@ -108,6 +116,9 @@ export class Dock {
         return;
       }
       switch (b.dataset.act) {
+        case 'hide':
+          this.host.hide();
+          break;
         case 'undo':
           store.undo();
           break;
@@ -177,6 +188,23 @@ export class Dock {
   }
 
   private pop: HTMLDivElement;
+  /** Where the Find box (Ctrl+F) and the focus timer sit. */
+  readonly findSlot: HTMLElement;
+  readonly timerSlot: HTMLElement;
+  private closers: (() => boolean)[] = [];
+
+  /** Pop-ups that belong to the tool bar (the timer's) close with the others. */
+  addCloser(fn: () => boolean): void {
+    this.closers.push(fn);
+  }
+
+  /** Closes the tool bar's pop-ups. True when one was open. */
+  closePopups(): boolean {
+    let closed = !this.pop.hidden;
+    if (closed) this.togglePop(false);
+    for (const fn of this.closers) if (fn()) closed = true;
+    return closed;
+  }
 
   private togglePop(open: boolean): void {
     this.pop.hidden = !open;

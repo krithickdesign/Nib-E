@@ -20,6 +20,7 @@ import {
   protectAndSave,
   saveNotes,
   saveSelection,
+  splitAndSave,
 } from '../doc';
 import { DEFAULT_HF, DEFAULT_WM, shownSize, uid, type HeaderFooter, type Template, type Watermark } from '../model';
 import type { Finding } from '../pdf/check';
@@ -41,12 +42,17 @@ import { setKeep } from '../library';
 import { saveFile } from '../platform/files';
 import { exportBackup } from '../saving';
 import { FEEL_LABEL } from './dock';
-import { currentLang, LANGUAGES, setLanguage, type LangPref } from '../i18n';
+import { currentLang, LANGUAGES, setLanguage, t, type LangPref } from '../i18n';
+import { petChange, petClick, petInput, petPanel } from '../nibby/panel';
+import { onPetChange } from '../nibby/state';
+import { petSignal } from '../nibby/signals';
 
 export interface PanelHost {
   busy<T>(label: string, fn: () => Promise<T>): Promise<T | undefined>;
   scrollToPage(i: number): void;
   applyRedactions(): void;
+  /** Opens Find (Ctrl+F) in the tool bar. */
+  openFind(): void;
 }
 
 interface ToolEntry {
@@ -54,6 +60,8 @@ interface ToolEntry {
   label: string;
   icon: string;
   desc: string;
+  /** More words people may search for (English). */
+  keys?: string;
 }
 
 interface ToolGroup {
@@ -66,49 +74,50 @@ const GROUPS: ToolGroup[] = [
   {
     title: 'Write',
     tools: [
-      { view: 'edit', label: 'Content editor', icon: 'edit', desc: 'Text, images, header and footer, watermark, links' },
-      { view: 'fill', label: 'Form filling & signature', icon: 'fillSign', desc: 'Type into form boxes, tick boxes, sign' },
-      { view: 'form', label: 'Form builder', icon: 'form', desc: 'Turn found boxes into real form fields' },
-      { view: 'comment', label: 'Annotations', icon: 'comment', desc: 'Notes, text highlights, shapes, drawing' },
-      { view: 'stamp', label: 'Stamp library', icon: 'stamp', desc: 'Approved, Draft, Confidential, your own' },
+      { view: 'edit', label: 'Content editor', icon: 'edit', desc: 'Text, images, header and footer, watermark, links', keys: 'edit change words typewriter picture logo page numbers' },
+      { view: 'fill', label: 'Form filling & signature', icon: 'fillSign', desc: 'Type into form boxes, tick boxes, sign', keys: 'form fill checkbox signature initials' },
+      { view: 'form', label: 'Form builder', icon: 'form', desc: 'Turn found boxes into real form fields', keys: 'fillable fields create form acroform' },
+      { view: 'comment', label: 'Annotations', icon: 'comment', desc: 'Notes, text highlights, shapes, drawing', keys: 'comment sticky note highlight underline strike arrow markup annotate' },
+      { view: 'stamp', label: 'Stamp library', icon: 'stamp', desc: 'Approved, Draft, Confidential, your own', keys: 'stamp seal' },
     ],
   },
   {
     title: 'Pages',
     tools: [
-      { view: 'organize', label: 'Page manager', icon: 'organize', desc: 'Insert, rotate, crop, move, delete, extract' },
-      { view: 'combine', label: 'File merger', icon: 'combine', desc: 'Add PDFs or images as pages' },
-      { view: 'compress', label: 'Size reducer', icon: 'compress', desc: 'Shrink large photos' },
-      { view: 'attachments', label: 'Attachments', icon: 'attach', desc: 'Files inside this PDF, portfolios' },
+      { view: 'organize', label: 'Page manager', icon: 'organize', desc: 'Insert, rotate, crop, split, move, delete, extract', keys: 'pages rotate turn crop split separate divide cut delete remove extract move reorder insert blank' },
+      { view: 'combine', label: 'File merger', icon: 'combine', desc: 'Add PDFs or images as pages', keys: 'merge combine join append' },
+      { view: 'compress', label: 'Size reducer', icon: 'compress', desc: 'Shrink large photos', keys: 'compress reduce smaller shrink size optimize email' },
+      { view: 'attachments', label: 'Attachments', icon: 'attach', desc: 'Files inside this PDF, portfolios', keys: 'embedded files portfolio' },
     ],
   },
   {
     title: 'Protect',
     tools: [
-      { view: 'redact', label: 'PDF redaction', icon: 'redact', desc: 'Remove text and images for good' },
-      { view: 'protect', label: 'Password lock', icon: 'protect', desc: 'Password with AES-256' },
-      { view: 'signatures', label: 'Digital signatures', icon: 'certificate', desc: 'Check signatures, sign with a certificate' },
-      { view: 'check', label: 'Safety report', icon: 'shield', desc: 'What this file contains (safe mode)' },
+      { view: 'redact', label: 'PDF redaction', icon: 'redact', desc: 'Remove text and images for good', keys: 'redact black out censor hide blackout privacy' },
+      { view: 'protect', label: 'Password lock', icon: 'protect', desc: 'Password with AES-256', keys: 'password encrypt lock protect secure' },
+      { view: 'signatures', label: 'Digital signatures', icon: 'certificate', desc: 'Check signatures, sign with a certificate', keys: 'certificate verify validate p12 pfx' },
+      { view: 'check', label: 'Safety report', icon: 'shield', desc: 'What this file contains (safe mode)', keys: 'safe mode security scripts javascript malware' },
     ],
   },
   {
     title: 'Convert',
     tools: [
-      { view: 'export', label: 'Image export', icon: 'exportImg', desc: 'Pages as PNG or JPEG' },
-      { view: 'ocr', label: 'Text recognition', icon: 'ocr', desc: 'Make scans searchable (OCR)' },
-      { view: 'printcheck', label: 'Print check', icon: 'print', desc: 'Fonts, image sharpness, bleed for printing' },
-      { view: 'create', label: 'Image to PDF', icon: 'createPdf', desc: 'Photos and scans into one PDF' },
+      { view: 'export', label: 'Image export', icon: 'exportImg', desc: 'Pages as PNG or JPEG', keys: 'export images jpg convert picture' },
+      { view: 'ocr', label: 'Text recognition', icon: 'ocr', desc: 'Make scans searchable (OCR)', keys: 'ocr recognize scan searchable copy text' },
+      { view: 'printcheck', label: 'Print check', icon: 'print', desc: 'Fonts, image sharpness, bleed for printing', keys: 'print preflight resolution' },
+      { view: 'create', label: 'Image to PDF', icon: 'createPdf', desc: 'Photos and scans into one PDF', keys: 'images photos scans jpg png convert' },
     ],
   },
   {
     title: 'Study',
-    tools: [{ view: 'study', label: 'Study mode', icon: 'study', desc: 'PDF beside a notebook' }],
+    tools: [{ view: 'study', label: 'Study mode', icon: 'study', desc: 'PDF beside a notebook', keys: 'study notebook notes students lecture' }],
   },
 ];
 
-const SETTINGS_ENTRY: ToolEntry = { view: 'settings', label: 'Settings', icon: 'settings', desc: 'Appearance, pen feel, saving, saved data' };
+const SETTINGS_ENTRY: ToolEntry = { view: 'settings', label: 'Settings', icon: 'settings', desc: 'Appearance, pen feel, saving, saved data', keys: 'preferences language dark mode theme interface size bigger smaller spelling privacy forget backup' };
+const PET_ENTRY: ToolEntry = { view: 'pet', label: 'Nibby', icon: 'pet', desc: 'Desk pet and focus timer (optional)', keys: 'pet desk pet companion focus timer pomodoro' };
 
-const ALL_TOOLS: ToolEntry[] = [...GROUPS.flatMap((g) => g.tools), SETTINGS_ENTRY];
+const ALL_TOOLS: ToolEntry[] = [...GROUPS.flatMap((g) => g.tools), PET_ENTRY, SETTINGS_ENTRY];
 
 /** Panel title for a tool view (used by other modules for consistent wording). */
 export function toolLabel(v: PanelView): string {
@@ -118,7 +127,7 @@ export function toolLabel(v: PanelView): string {
 export const UI_SIZES = [1, 1.25, 1.5, 1.75, 2];
 
 /** Views that work with no file open (the rest are greyed out on the start screen). */
-const NO_DOC_VIEWS: PanelView[] = ['home', 'settings', 'create', 'study'];
+const NO_DOC_VIEWS: PanelView[] = ['home', 'settings', 'create', 'study', 'pet'];
 
 const LATER: { label: string; icon: string }[] = [
   { label: 'Office conversion', icon: 'word' },
@@ -175,6 +184,8 @@ export class ToolPanel {
   /** null: not checked yet, undefined: checking. */
   private ocrOk: boolean | null | undefined = null;
   private lastOcr: { doc: string; text: string } | null = null;
+  /** Toolbox search (kept while the panel redraws). */
+  private toolQuery = '';
 
   constructor(root: HTMLElement, private host: PanelHost) {
     this.body = root.querySelector('#panel-body')!;
@@ -186,6 +197,30 @@ export class ToolPanel {
     root.querySelector('#panel-close')!.addEventListener('click', () => store.setPrefs({ rightOpen: false }));
     this.body.addEventListener('click', (e) => void this.onClick(e));
     this.body.addEventListener('change', (e) => this.onChange(e));
+    this.body.addEventListener('input', (e) => {
+      const el = e.target as HTMLInputElement;
+      if (el.id === 'pf-tool-search') {
+        this.toolQuery = el.value;
+        this.filterTools();
+      } else petInput(el);
+    });
+    this.body.addEventListener('keydown', (e) => {
+      const el = e.target as HTMLInputElement;
+      if (el.id !== 'pf-tool-search') return;
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        (this.body.querySelector('.tool-list li:not([hidden]) [data-view], .tool-list li:not([hidden]) [data-act]') as HTMLElement | null)?.click();
+      } else if (e.key === 'Escape' && el.value) {
+        e.preventDefault();
+        e.stopPropagation();
+        el.value = '';
+        this.toolQuery = '';
+        this.filterTools();
+      }
+    });
+    onPetChange(() => {
+      if (store.panel === 'pet') this.render();
+    });
     this.body.addEventListener('submit', (e) => e.preventDefault());
     store.on((why) => {
       if (why === 'panel') {
@@ -209,7 +244,23 @@ export class ToolPanel {
     const active = document.activeElement;
     const keepFocus = active instanceof HTMLInputElement && this.body.contains(active) ? active.id : '';
     this.body.innerHTML = this.view(v);
+    if (v === 'home') this.filterTools();
     if (keepFocus) (this.body.querySelector(`#${keepFocus}`) as HTMLInputElement | null)?.focus();
+    if (v === 'organize') this.splitPreview();
+  }
+
+  /** Toolbox search: shows only the tools whose name, description or keywords match every word. */
+  private filterTools(): void {
+    const words = this.toolQuery.toLowerCase().split(/\s+/).filter(Boolean);
+    let shown = 0;
+    for (const li of this.body.querySelectorAll<HTMLElement>('.tool-list li[data-k]')) {
+      const hit = words.every((w) => li.dataset.k!.includes(w));
+      li.hidden = !hit;
+      if (hit) shown++;
+    }
+    for (const g of this.body.querySelectorAll<HTMLElement>('.tool-group')) g.hidden = !!words.length && (g.classList.contains('later') || !g.querySelector('li[data-k]:not([hidden])'));
+    const none = this.body.querySelector<HTMLElement>('#tool-none');
+    if (none) none.hidden = !words.length || shown > 0;
   }
 
   private view(v: PanelView): string {
@@ -217,13 +268,19 @@ export class ToolPanel {
     if (!doc && !NO_DOC_VIEWS.includes(v)) return `<div class="callout">${icon('open')}<p>Open a PDF to use this tool.</p></div>`;
     switch (v) {
       case 'home': {
-        const row = (t: ToolEntry) => {
-          const off = !doc && !NO_DOC_VIEWS.includes(t.view);
-          return `<li><button type="button" class="tool-row${off ? ' needs-doc' : ''}" data-view="${t.view}"${off ? ' aria-disabled="true" title="Open a PDF to use this"' : ''}><span class="tool-ico">${icon(t.icon)}</span><span class="row-text"><span>${t.label}</span><small>${off ? 'Open a PDF to use this' : t.desc}</small></span></button></li>`;
+        // Search words: the English names and their translation, so either works.
+        const words = (...s: string[]) => esc(s.flatMap((x) => [x, t(x)]).join(' ').toLowerCase());
+        const row = (e: ToolEntry) => {
+          const off = !doc && !NO_DOC_VIEWS.includes(e.view);
+          return `<li data-k="${words(e.label, e.desc, e.keys ?? '')}"><button type="button" class="tool-row${off ? ' needs-doc' : ''}" data-view="${e.view}"${off ? ' aria-disabled="true" title="Open a PDF to use this"' : ''}><span class="tool-ico">${icon(e.icon)}</span><span class="row-text"><span>${e.label}</span><small>${off ? 'Open a PDF to use this' : e.desc}</small></span></button></li>`;
         };
-        return `${GROUPS.map((g) => `<section class="tool-group"><h3 class="tool-group-title">${g.title}</h3><ul class="tool-list">${g.tools.map(row).join('')}</ul></section>`).join('')}
-          <section class="tool-group"><h3 class="tool-group-title">App</h3><ul class="tool-list">${row(SETTINGS_ENTRY)}</ul>
-          ${actBtn('help', 'help', 'Help and tour', 'How Nib-E works, privacy, study mode')}</section>
+        const findRow = doc
+          ? `<li data-k="${words('Find text in the PDF', 'In the tool bar at the bottom (Ctrl+F)', 'search find look for word')}"><button type="button" class="tool-row" data-act="find"><span class="tool-ico">${icon('search')}</span><span class="row-text"><span>Find text in the PDF</span><small>In the tool bar at the bottom (Ctrl+F)</small></span></button></li>`
+          : '';
+        return `<label class="tool-search">${icon('search')}<input type="search" id="pf-tool-search" placeholder="Search tools" aria-label="Search tools" value="${esc(this.toolQuery)}" autocomplete="off" spellcheck="false"/></label>
+          <p class="muted small" id="tool-none" hidden>No tool matches. Try another word, for example “split”, “sign” or “password”.</p>
+          ${GROUPS.map((g, i) => `<section class="tool-group"><h3 class="tool-group-title">${g.title}</h3><ul class="tool-list">${g.tools.map(row).join('')}${i === 0 ? findRow : ''}</ul></section>`).join('')}
+          <section class="tool-group"><h3 class="tool-group-title">App</h3><ul class="tool-list">${row(PET_ENTRY)}${row(SETTINGS_ENTRY)}<li data-k="${words('Help and tour', 'How Nib-E works, privacy, study mode', 'help tour shortcuts keyboard')}">${actBtn('help', 'help', 'Help and tour', 'How Nib-E works, privacy, study mode')}</li></ul></section>
           <section class="tool-group later"><h3 class="tool-group-title">Planned</h3><ul class="tool-list">${LATER.map((t) => `<li><span class="tool-row" aria-disabled="true"><span class="tool-ico">${icon(t.icon)}</span><span class="row-text"><span>${t.label}</span></span><span class="tag">Later</span></span></li>`).join('')}</ul></section>`;
       }
       case 'edit':
@@ -379,6 +436,16 @@ export class ToolPanel {
               (store.pages.some((p) => p.crop) ? `<button class="btn btn-quiet wide" type="button" data-act="uncrop">Show full pages again</button>` : '') +
               `<p class="muted small">Nothing is deleted: the rest of the page is hidden and not printed. Other pages get the same area at the same spot.</p>`,
           ) +
+          section(
+            'Split into files',
+            `<div class="radio-list">
+              <label class="check-row"><input type="radio" name="pf-split" value="every" checked/><span><strong>Every few pages</strong><small>Pages per file <input class="text-input num" type="number" id="pf-split-n" min="1" max="${Math.max(1, store.pages.length)}" value="${Math.max(1, Math.min(2, store.pages.length - 1))}" aria-label="Pages per file"/></small></span></label>
+              <label class="check-row"><input type="radio" name="pf-split" value="at"/><span><strong>By page numbers</strong><small><input class="text-input" id="pf-split-at" placeholder="e.g. 3, 7  or  1-4, 5-9" aria-label="Split after pages, or page ranges"/></small></span></label>
+            </div>
+            <p class="muted small" id="pf-split-preview"></p>
+            <button class="btn btn-primary wide" type="button" data-act="split">${icon('split')}Split and save</button>
+            <p class="muted small">Each part becomes its own PDF, with your changes. The parts are saved together in one ZIP file. Note pages are not included.</p>`,
+          ) +
           `<p class="muted small">Tip: drag thumbnails in the left panel to reorder. Ctrl-click or Shift-click selects several pages.</p>`
         );
       case 'combine':
@@ -493,6 +560,8 @@ export class ToolPanel {
         return this.printView();
       case 'ocr':
         return this.ocrView();
+      case 'pet':
+        return petPanel();
       case 'settings':
         return this.settingsView();
       case 'check':
@@ -565,7 +634,7 @@ export class ToolPanel {
       section(
         'Privacy',
         `<div class="net-row">${icon('network')}<span><strong>Network: none</strong><small>${isDesktop() ? 'The Nib-E app has no permission to use the internet. It cannot send or receive anything.' : 'Once loaded, this page is blocked from connecting anywhere (its security rules allow no network requests). Your files never leave this device.'}</small></span></div>
-         <p class="muted small">${isDesktop() ? 'This app' : 'This browser'} keeps only your settings, a signature you chose to remember, your stamps, study notes, unsaved-work copies and earlier versions of saved files.</p>
+         <p class="muted small">${isDesktop() ? 'This app' : 'This browser'} keeps only your settings, a signature you chose to remember, your stamps, study notes, unsaved-work copies, earlier versions of saved files and, if you turned it on, Nibby's progress.</p>
          <button class="btn btn-quiet wide" type="button" data-act="forget">${icon('trash')}Forget everything saved ${isDesktop() ? 'in this app' : 'in this browser'}</button>`,
       ) +
       section('Help', actBtn('help', 'help', 'Open the tour')) +
@@ -757,6 +826,13 @@ export class ToolPanel {
 
   private onChange(e: Event): void {
     const el = e.target as HTMLInputElement;
+    if (el.id.startsWith('pet-') && petChange(el)) return;
+    if (el.name === 'pf-split' || el.id === 'pf-split-n' || el.id === 'pf-split-at') {
+      if (el.id === 'pf-split-at') (this.body.querySelector('input[name="pf-split"][value="at"]') as HTMLInputElement).checked = true;
+      if (el.id === 'pf-split-n') (this.body.querySelector('input[name="pf-split"][value="every"]') as HTMLInputElement).checked = true;
+      this.splitPreview();
+      return;
+    }
     switch (el.id) {
       case 'pf-show':
         store.setFieldsOn(el.checked);
@@ -798,7 +874,7 @@ export class ToolPanel {
         store.setStudy(el.checked);
         break;
     }
-    if (el.name === 'pf-ui') store.setPrefs({ uiScale: Number(el.value) || 1.5 });
+    if (el.name === 'pf-ui') store.setPrefs({ uiScale: Number(el.value) || 1.25 });
     if (el.name === 'pf-keep') {
       const v = el.value as 'device' | 'file';
       store.setPrefs({ studyKeep: v });
@@ -811,6 +887,10 @@ export class ToolPanel {
   private async onClick(e: MouseEvent): Promise<void> {
     const b = (e.target as HTMLElement).closest('button, [data-view]') as HTMLElement | null;
     if (!b || (b as HTMLButtonElement).disabled) return;
+    if (b.dataset.pet) {
+      await petClick(b);
+      return;
+    }
     if (b.dataset.view) {
       if (b.getAttribute('aria-disabled') === 'true') {
         toast('Open a PDF first, then choose this tool.');
@@ -1037,6 +1117,7 @@ export class ToolPanel {
           return;
         }
         const btn = this.body.querySelector('[data-act="ocr-run"]') as HTMLButtonElement;
+        petSignal('ocr-start');
         const r = await this.host.busy('Recognising…', () =>
           ocrNow({
             langs,
@@ -1047,6 +1128,7 @@ export class ToolPanel {
             },
           }),
         );
+        petSignal('ocr-end');
         if (!r) {
           this.render();
           return;
@@ -1122,6 +1204,7 @@ export class ToolPanel {
           const r = await this.host.busy('Signing…', () => signAndSave({ p12: this.p12!.bytes, password: pwEl.value, reason, location, page: store.current, rect }));
           if (!r) return;
           if (r.saved === 'saved') {
+            petSignal('signed');
             this.signedCopy = { name: r.name, bytes: r.bytes };
             pwEl.value = '';
             toast(`Signed and saved “${r.name}”.`, 'ok');
@@ -1188,11 +1271,25 @@ export class ToolPanel {
       case 'help':
         openHelp();
         break;
+      case 'find':
+        this.host.openFind();
+        break;
+      case 'split': {
+        const groups = this.splitGroups();
+        if (typeof groups === 'string') {
+          toast(groups, 'error', 6000);
+          return;
+        }
+        petSignal('split');
+        const r = await this.host.busy('Splitting…', () => splitAndSave(groups));
+        if (r === 'saved') toast(`Saved ${groups.length} files in one ZIP.`, 'ok');
+        break;
+      }
       case 'forget': {
         const { ask } = await import('./dialog');
         const r = await ask({
           title: isDesktop() ? 'Forget everything saved in this app?' : 'Forget everything saved in this browser?',
-          body: '<p>Removes your settings, remembered signature, stamps, study notes kept on this device, unsaved-work copies and earlier versions of saved files. Open files and files on disk are not affected.</p>',
+          body: '<p>Removes your settings, remembered signature, stamps, study notes kept on this device, unsaved-work copies, earlier versions of saved files and Nibby (your desk pet). Open files and files on disk are not affected.</p>',
           actions: [
             { label: 'Cancel', value: false, kind: 'quiet' },
             { label: 'Forget', value: true, kind: 'danger' },
@@ -1224,6 +1321,56 @@ export class ToolPanel {
         await invoke('open_website').catch(() => toast('Could not open the browser.', 'error'));
         break;
     }
+  }
+
+  /**
+   * Split into files: page groups (0-based), or a message saying what is wrong.
+   * "Every N pages", or page numbers: "3, 7" splits after pages 3 and 7;
+   * "1-4, 5-9" makes exactly those files.
+   */
+  private splitGroups(): number[][] | string {
+    const n = store.pages.length;
+    if (n < 2) return 'This PDF has only one page.';
+    const all = Array.from({ length: n }, (_, i) => i);
+    if (this.radio('pf-split') !== 'at') {
+      const k = Math.floor(Number((this.body.querySelector('#pf-split-n') as HTMLInputElement | null)?.value) || 0);
+      if (k < 1) return 'Enter how many pages go into each file.';
+      if (k >= n) return `With ${k} pages per file there is nothing to split (this PDF has ${n} pages).`;
+      const out: number[][] = [];
+      for (let i = 0; i < n; i += k) out.push(all.slice(i, i + k));
+      return out;
+    }
+    const text = ((this.body.querySelector('#pf-split-at') as HTMLInputElement | null)?.value ?? '').trim();
+    if (!text) return 'Enter page numbers, for example 3, 7 or 1-4, 5-9.';
+    const parts = text.split(/[,;\s]+/).filter(Boolean);
+    if (parts.some((p) => !/^\d+(-\d+)?$/.test(p))) return 'Use page numbers like 3, 7 or ranges like 1-4, 5-9.';
+    if (parts.some((p) => p.includes('-'))) {
+      const out: number[][] = [];
+      for (const p of parts) {
+        const [a, b = a] = p.split('-').map(Number);
+        if (a < 1 || b > n || a > b) return `Ranges must be between 1 and ${n}, like 1-4.`;
+        out.push(all.slice(a - 1, b));
+      }
+      return out;
+    }
+    const cuts = [...new Set(parts.map(Number))].filter((x) => x >= 1 && x < n).sort((a, b) => a - b);
+    if (!cuts.length) return `Split after a page between 1 and ${n - 1}.`;
+    const out: number[][] = [];
+    let from = 0;
+    for (const c of [...cuts, n]) {
+      out.push(all.slice(from, c));
+      from = c;
+    }
+    return out;
+  }
+
+  /** "3 files: 1–4, 5–8, 9" under the Split options. */
+  private splitPreview(): void {
+    const el = this.body.querySelector('#pf-split-preview');
+    if (!el) return;
+    const g = this.splitGroups();
+    const span = (x: number[]) => (x.length === 1 ? `${x[0] + 1}` : `${x[0] + 1}–${x[x.length - 1] + 1}`);
+    el.textContent = typeof g === 'string' ? g : `${g.length} files: ${g.slice(0, 8).map(span).join(', ')}${g.length > 8 ? ', …' : ''}`;
   }
 
   /** Called after a redaction run to show its report. */

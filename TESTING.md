@@ -14,6 +14,16 @@ The Help tour (top right, **?**) explains the basics in a minute.
 
 ## Things to try
 
+**New in 0.7.0**
+- [ ] Ctrl+F: search a word. Are all matches highlighted? Do Enter and Shift+Enter jump between them?
+- [ ] Toolbox: type “split” or “password” in the search box. Does the right tool show up?
+- [ ] Page manager → Split into files: split every 2 pages, then “1-3, 4-6”. Open the ZIP: are the parts right?
+- [ ] A protected PDF (with restrictions): make it fillable or sign it with a certificate. Does it save, and does Nib-E tell you the copy is unprotected?
+- [ ] Focus timer (clock in the tool bar): start it, work in another window, come back. Is the time right?
+- [ ] Toolbox → Nibby: say hello. Does Nibby type along, read along, nap after 5 minutes away? Does anything about it feel intrusive or distracting?
+- [ ] Desktop app: F11, the logo (opens a PDF in a new tab), opening several PDFs at once from Explorer.
+- [ ] Desktop app: only one bar at the top. Do minimize, maximize and close work? Can you move the window by its bar, double-click it to maximize, resize it from the edges, and snap it to a screen edge?
+
 **New in 0.6.3**
 - [ ] Open a PDF: the Select tool is active (no accidental pen strokes).
 - [ ] Page manager → Crop: crop one page, then all pages. Save and open in another reader: is only the kept part shown and printed?

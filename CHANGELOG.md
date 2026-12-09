@@ -1,5 +1,32 @@
 # Changelog
 
+## 0.7.0
+
+**New**
+- Find (Ctrl+F): a search box in the tool bar at the bottom searches the PDF's own text on every page. All matches are highlighted, the current one stronger; Enter / Shift+Enter (or F3) jump between them, Esc closes. Text selected with the Select tool becomes the search. Scans need Text recognition first (the box says so).
+- Toolbox search: a box at the top of the Toolbox filters the tools by name, description and common words (“split”, “password”, “merge”, “dark mode”), in English and in the interface language. Enter opens the first match.
+- Split PDF (Page manager → Split into files): every N pages, after given pages (“3, 7”) or as page ranges (“1-4, 5-9”). Each part is its own PDF with your changes; all parts are saved in one ZIP file. A preview line shows the parts before saving.
+- Focus timer in the tool bar: 25 / 5 or 50 / 10 minutes, a ring with the time left, keeps counting while you work in other windows. Works on its own.
+- Nibby, an optional desk pet (off by default; a one-time card or Toolbox → Nibby turns it on):
+  - Sits on the page area (drag to move, corner to resize, hidden in full page mode unless chosen). Moods follow activity inside Nib-E: active, typing, drawing, reading, side by side (another window in front), idle after 2 minutes, asleep after 5, waking, focus and break with the timer, celebrating after saving, worried on errors, and tool cameos (sunglasses while redacting, scissors while cropping or splitting, a magnifier during text recognition).
+  - Ink drops: one per 5 minutes of work (only with a file open; not while idle, asleep or on a break), +1 for the first visit of the day, at most 30 a day; +3 per finished timer session when Nibby joins in; 20 as a welcome gift. A quick look at another app (2 minutes) still counts, and so does the whole timer session.
+  - Shop: four snacks (each eaten for a minute with its own animation; the ink bottle is Nibby's own), ten accessories, six places to live (floating, cushion, book stack, plant pot, gaming chair, little house). Cat unlocks with a 3-day streak, Dog with 10 focus sessions, the Quill with the first signed PDF, the Star badge after 100 pages, the Graduation cap with 120 drops or a 5-day streak; the Santa hat can be bought in December (date from the device clock) and stays yours.
+  - Mood goes down one point per hour, never below “a bit grumpy”; nothing can be lost. Optional daily card with yesterday's minutes, pages and drops. Save code to move Nibby to another device.
+  - Privacy: Nibby notes only that a key, click, scroll or page turn happened, as a time in memory; never which key, what text or which file, nothing from other apps. Counters and today's totals stay on the device; nothing is counted while it is off. Settings → Forget everything removes it.
+
+**Fixed**
+- Protected PDFs (often only “owner” restrictions, no password to open): saving with fillable form fields, or signing with a certificate, failed with a pdf-lib error about encryption. Nib-E now saves such a copy without the protection and says so (Toolbox → Password lock adds it again). Splitting a protected file says the same.
+- Desktop app: files opened while Nib-E was busy (several at once from Explorer, or during a save) were dropped; they now open one after another. The listener for files is in place before the start-up files are read.
+- The Save menu could pop up after it was closed again when the earlier-version check finished late.
+
+**Changed**
+- Full page also with F11; in the desktop app it fills the whole screen. Esc first closes open menus and pop-ups.
+- A button at the end of the tool bar hides it; a small “Tools” button brings it back.
+- Desktop app: the logo opens a PDF in a new tab (instead of a second window).
+- Desktop app: one bar at the top instead of two. The system title bar is gone; minimize, maximize and close sit at the right end of Nib-E's bar (Windows and Linux), and the bar moves the window (drag, double-click to maximize). macOS keeps its own red, yellow and green buttons, drawn over the bar. Close still asks about unsaved changes.
+- New users start with the interface at 125 % (was 150 %); existing settings are kept.
+- The desktop open queue, the Save menu fix, F11, the hide button, Esc, 125 % and the logo come from pull request #1 by tiagoanoliveira, rebuilt and credited (README → Thanks).
+
 ## 0.6.3
 
 **New**

@@ -29,6 +29,8 @@
             <button class="btn btn-primary split-caret" id="btn-save-menu" type="button"></button>
           </div>
         </div>
+        <!-- Desktop app: the window buttons live in Nib-E's own bar (no second title bar above it). -->
+        <div class="win-ctrls" id="win-ctrls" hidden></div>
       </header>
       <div class="tabbar" id="tabbar"></div>
 
@@ -74,6 +76,7 @@
             <div class="study-tabs" id="study-tabs" role="group" aria-label="Show"></div>
             <aside class="ask-card" id="ask-fields" aria-label="Fill-in places found" hidden></aside>
             <nav class="dock" id="dock" aria-label="Tools"></nav>
+            <button class="dock-show" id="dock-show" type="button"></button>
             <button class="edge edge-left" id="edge-left" type="button"></button>
             <button class="edge edge-right" id="edge-right" type="button"></button>
             <div class="full-bar" id="full-bar">

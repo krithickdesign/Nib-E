@@ -34,7 +34,7 @@ import {
 import { baseName, lineAt, lineBackground, pageChars } from '../doc';
 import { removalArea } from '../pdf/retype';
 import type { DetectedField } from '../pdf/detect';
-import { lineRects, type PChar } from '../pdf/text';
+import { lineRects, type PChar, type Rect as TextRect } from '../pdf/text';
 import { store, type Tool } from '../store';
 import { drawDecor, drawItems, images, layoutText, measure, previewFont, stampLayout, textCss } from './draw';
 import { FIELD_TOOLS, FormLayer } from './forms';
@@ -175,6 +175,8 @@ export class Viewer {
   private textSelEl: HTMLDivElement | null = null;
   private lastDown = { t: 0, x: 0, y: 0, n: 0 };
   private notePop: HTMLDivElement | null = null;
+  /** Find (Ctrl+F): matches per page key, and which one is current. */
+  private findHits = new Map<string, { matches: TextRect[][]; cur: number }>();
 
   constructor(
     private scroller: HTMLElement,
@@ -401,6 +403,7 @@ export class Viewer {
     if (mode) this.fit(mode);
     this.renderSelection();
     if (this.textSel) this.renderTextSelection();
+    if (this.findHits.size) for (const c of this.cards.values()) this.renderFind(c);
   }
 
   private size(c: Card): void {
@@ -434,6 +437,7 @@ export class Viewer {
       this.renderFields(c);
       if (c.visible) this.paint(c);
       c.forms?.layout();
+      this.renderFind(c);
     }
     this.renderSelection();
     this.renderTextSelection();
@@ -1705,6 +1709,58 @@ export class Viewer {
     this.textSel = { card: c, chars, from: 0, to: chars.length - 1 };
     this.renderTextSelection(true);
     return true;
+  }
+
+  // ---------- find (Ctrl+F) ----------
+
+  /** Shows the matches of a search (an empty map clears them). */
+  showFind(hits: Map<string, { matches: TextRect[][]; cur: number }>): void {
+    const had = this.findHits;
+    this.findHits = hits;
+    for (const c of this.cards.values()) if (had.has(c.key) || hits.has(c.key)) this.renderFind(c);
+  }
+
+  private renderFind(c: Card): void {
+    const hit = this.findHits.get(c.key);
+    let el = c.paper.querySelector<HTMLDivElement>(':scope > .layer-find');
+    if (!hit) {
+      el?.remove();
+      return;
+    }
+    if (!el) {
+      el = document.createElement('div');
+      el.className = 'layer-find';
+      el.setAttribute('aria-hidden', 'true');
+      c.paper.append(el);
+    }
+    const k = this.k;
+    el.innerHTML = hit.matches
+      .map((m, i) =>
+        m
+          .map((r) => {
+            const q = rectToScreen(c.entry, { x: r.x - 1, y: r.y - 1, w: r.w + 2, h: r.h + 2 });
+            return `<span class="find-rect${i === hit.cur ? ' cur' : ''}" style="left:${q.x * k}px;top:${q.y * k}px;width:${q.w * k}px;height:${q.h * k}px"></span>`;
+          })
+          .join(''),
+      )
+      .join('');
+  }
+
+  /** Scrolls a match into view (a third from the top), and makes its page the current one. */
+  revealFind(pageIndex: number, key: string, r: TextRect): void {
+    const c = this.cards.get(key);
+    if (!c) return;
+    const k = this.k;
+    const q = rectToScreen(c.entry, r);
+    const box = this.scroller.getBoundingClientRect();
+    const paper = c.paper.getBoundingClientRect();
+    const y = this.scroller.scrollTop + (paper.top - box.top) + q.y * k;
+    const x = this.scroller.scrollLeft + (paper.left - box.left) + q.x * k;
+    const top = y - this.scroller.clientHeight / 3;
+    const left = x < this.scroller.scrollLeft || x > this.scroller.scrollLeft + this.scroller.clientWidth - 40 ? x - this.scroller.clientWidth / 3 : this.scroller.scrollLeft;
+    this.pinnedUntil = performance.now() + 700;
+    this.scroller.scrollTo({ top, left, behavior: 'smooth' });
+    if (this.isMain()) store.setCurrent(pageIndex);
   }
 
   clearTextSelection(): void {

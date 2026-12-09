@@ -366,6 +366,12 @@ fn startup_files(files: State<'_, Files>) -> Vec<String> {
     std::mem::take(&mut *pending)
 }
 
+/// Full page mode in the desktop app fills the whole screen (F11), like a browser.
+#[tauri::command]
+fn set_fullscreen(window: WebviewWindow, fullscreen: bool) -> Result<(), String> {
+    window.set_fullscreen(fullscreen).map_err(|e| e.to_string())
+}
+
 #[tauri::command]
 fn print_page(window: WebviewWindow) -> Result<(), String> {
     window.print().map_err(|e| e.to_string())
@@ -408,10 +414,16 @@ fn close_app(window: WebviewWindow) {
 #[tauri::command]
 async fn new_window(app: AppHandle) -> Result<(), String> {
     let label = format!("w{}", WINDOW_NO.fetch_add(1, Ordering::SeqCst));
-    tauri::WebviewWindowBuilder::new(&app, label, tauri::WebviewUrl::App("index.html".into()))
+    let builder = tauri::WebviewWindowBuilder::new(&app, label, tauri::WebviewUrl::App("index.html".into()))
         .title("Nib-E")
         .inner_size(1320.0, 860.0)
-        .min_inner_size(420.0, 420.0)
+        .min_inner_size(420.0, 420.0);
+    // Nib-E draws its own title bar (window buttons in its top bar); macOS keeps its own buttons over it.
+    #[cfg(target_os = "macos")]
+    let builder = builder.title_bar_style(tauri::TitleBarStyle::Overlay).hidden_title(true);
+    #[cfg(not(target_os = "macos"))]
+    let builder = builder.decorations(false);
+    builder
         .build()
         .map(|_| ())
         .map_err(|e| e.to_string())
@@ -482,7 +494,7 @@ pub fn run() {
             }
             _ => {}
         })
-        .invoke_handler(tauri::generate_handler![pick_open, pick_save, read_file, write_file, rename_file, startup_files, print_page, open_website, open_review, open_form, close_app, new_window])
+        .invoke_handler(tauri::generate_handler![pick_open, pick_save, read_file, write_file, rename_file, startup_files, print_page, set_fullscreen, open_website, open_review, open_form, close_app, new_window])
         .build(tauri::generate_context!())
         .expect("error while starting Nib-E")
         .run(|app, event| {

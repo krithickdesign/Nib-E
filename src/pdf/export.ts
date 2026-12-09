@@ -152,6 +152,14 @@ export interface ExportInput {
   /** Turn detected boxes and hand-made fields into real form fields. */
   fillable: boolean;
   fieldsFor: (p: PageEntry) => DetectedField[];
+  /**
+   * Save without the file's password protection. Needed when Nib-E adds form
+   * fields or a certificate signature to a protected file (that step can only
+   * write unprotected files). Fillable fields turn it on by themselves.
+   */
+  unprotect?: boolean;
+  /** Called when the saved copy lost its protection, so the person can be told. */
+  onUnprotect?: () => void;
 }
 
 export async function buildPdf(input: ExportInput): Promise<Uint8Array> {
@@ -263,6 +271,13 @@ export async function buildPdf(input: ExportInput): Promise<Uint8Array> {
       } finally {
         m.FPDF_ClosePage(page);
       }
+    }
+    // A protected file (often only "owner" restrictions, no password to open)
+    // cannot get form fields or a signature added afterwards: the copy is saved
+    // without the protection, and the person is told (Toolbox → Password lock adds it again).
+    if ((input.unprotect || (input.fillable && out.length > 0)) && m.EPDF_IsEncrypted(D)) {
+      if (!m.EPDF_RemoveEncryption(D)) throw new Error('This file is password protected and Nib-E could not save it without the protection. Save it once without fillable fields, or remove the password first.');
+      input.onUnprotect?.();
     }
     bytes = saveRaw(D);
   } finally {

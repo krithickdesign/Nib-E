@@ -44,12 +44,15 @@ function shortcuts(): void {
       ${row(`${mod} O`, 'Open a PDF')}
       ${row(`${mod} S`, 'Save')}
       ${row(`${mod} ⇧ S`, 'Save as')}
+      ${row(`${mod} F`, 'Find text in the PDF')}
+      ${row('Enter / ⇧ Enter', 'Next / previous match')}
       ${row(`${mod} P`, 'Print')}
       ${row(`${mod} Z`, 'Undo')}
       ${row(`${mod} ⇧ Z`, 'Redo')}
       ${row(`${mod} + / −`, 'Zoom in / out')}
       ${row(`${mod} 0`, 'Fit to width')}
-      ${row('F', 'Full page')}
+      ${row('F F11', 'Full page')}
+      ${row('Esc', 'Close menus, leave full page')}
       ${row('P', 'Pen')}
       ${row('M', 'Highlighter')}
       ${row('E', 'Eraser')}
@@ -65,13 +68,13 @@ function shortcuts(): void {
 function whatsNew(): void {
   void modal(`<h2>What's new in ${APP_NAME} ${esc(VERSION)}</h2>
     <ul class="help-points compact">
-      <li>${icon('crop')}<span><strong>Crop pages</strong> (Page manager): drag over the part to keep, for one page or all pages.</span></li>
-      <li>${icon('redact')}<span><strong>Redaction</strong>: mark the same area on all pages at once. After redacting you stay on your page.</span></li>
-      <li>${icon('rotR')}<span><strong>Turned pages</strong>: form answers read the same way as the labels; text you edit turns with the page.</span></li>
-      <li>${icon('select')}<span>Nib-E opens with the <strong>Select tool</strong>, so nothing gets drawn by accident. In full page mode the tool bar hides until you need it.</span></li>
-      <li>${icon('select')}<span><strong>Select and copy text</strong>: with the Select tool, drag across the PDF's text, then Ctrl+C. Double-click a word, triple-click a line. Also on scans after Text recognition.</span></li>
-      <li>${icon('form')}<span><strong>Forms</strong>: clicking a field with the Text, Select or Hand tool fills it. Boxes for single characters, dropdowns, lists with several choices, multi-line fields, Tab to the next field, Reset buttons.</span></li>
-      <li>${icon('edit')}<span>From 0.6: edit existing text, digital signatures, text recognition, print check, more fonts, six languages, rename, page layout button.</span></li>
+      <li>${icon('search')}<span><strong>Find</strong> (Ctrl+F): search the PDF's text from the tool bar at the bottom. Enter jumps to the next match.</span></li>
+      <li>${icon('tools')}<span><strong>Toolbox search</strong>: type what you want to do, for example “split” or “password”.</span></li>
+      <li>${icon('split')}<span><strong>Split PDF</strong> (Page manager): every few pages, or by page numbers. The parts are saved in one ZIP file.</span></li>
+      <li>${icon('pet')}<span><strong>Nibby</strong>, an optional desk pet, and a <strong>focus timer</strong> in the tool bar. Nibby earns ink drops while you work. Off until you say hello (Toolbox → Nibby).</span></li>
+      <li>${icon('lock')}<span><strong>Protected PDFs</strong>: adding form fields or signing no longer fails. The saved copy is then unprotected, and Nib-E tells you.</span></li>
+      <li>${icon('fullscreen')}<span>F11 for full page, Esc closes menus, a button to hide the tool bar, the interface at 125 % for new users. In the desktop app, one bar at the top with the window buttons, and the logo opens a PDF in a new tab. Thanks to tiagoanoliveira for these ideas.</span></li>
+      <li>${icon('edit')}<span>From 0.6: crop pages, redaction on all pages, select and copy text, edit existing text, digital signatures, text recognition, six languages.</span></li>
     </ul>`);
 }
 
@@ -200,6 +203,10 @@ export function openFeedback(): void {
 
 export class HelpMenu {
   private isOpen = false;
+
+  get opened(): boolean {
+    return this.isOpen;
+  }
 
   constructor(
     private anchor: HTMLElement,

@@ -2,9 +2,17 @@
 // The desktop app exposes a small, fixed set of commands (src-tauri/src/lib.rs).
 // Nothing here reaches the network.
 
+interface TauriWindow {
+  minimize(): Promise<void>;
+  toggleMaximize(): Promise<void>;
+  isMaximized(): Promise<boolean>;
+  onResized(fn: () => void): Promise<() => void>;
+}
+
 interface TauriGlobal {
   core: { invoke<T>(cmd: string, args?: unknown, opts?: { headers?: Record<string, string> }): Promise<T> };
   event: { listen<T>(name: string, fn: (e: { payload: T }) => void): Promise<() => void> };
+  window?: { getCurrentWindow(): TauriWindow };
 }
 
 declare global {
@@ -23,8 +31,19 @@ export function invoke<T>(cmd: string, args?: unknown, opts?: { headers?: Record
   return t.core.invoke<T>(cmd, args, opts);
 }
 
-export function listen<T>(name: string, fn: (payload: T) => void): void {
-  void window.__TAURI__?.event.listen<T>(name, (e) => fn(e.payload));
+/** Listens to a desktop app event. Resolves once the listener is in place (so no event is missed). */
+export function listen<T>(name: string, fn: (payload: T) => void): Promise<() => void> {
+  return window.__TAURI__?.event.listen<T>(name, (e) => fn(e.payload)) ?? Promise.resolve(() => undefined);
+}
+
+/** This desktop window (minimise, maximise), or null in a browser. */
+export function appWindow(): TauriWindow | null {
+  return window.__TAURI__?.window?.getCurrentWindow() ?? null;
+}
+
+/** macOS keeps its own window buttons (drawn over Nib-E's bar); other systems get Nib-E's. */
+export function isMac(): boolean {
+  return /Mac/i.test(navigator.platform || navigator.userAgent);
 }
 
 export function inFrame(): boolean {

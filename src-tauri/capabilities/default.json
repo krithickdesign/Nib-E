@@ -1,7 +1,20 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "app-windows",
-  "description": "What Nib-E windows may do. No network, no shell, no file system plugin: files are read and written only through Nib-E's own commands, and only files the person picked or opened with Nib-E.",
-  "windows": ["main", "w*"],
-  "permissions": ["core:event:default", "core:app:default", "core:window:default", "core:webview:default"]
+  "description": "What Nib-E windows may do. No network, no shell, no file system plugin: files are read and written only through Nib-E's own commands, and only files the person picked or opened with Nib-E. The window may minimise, maximise and be moved by its own title bar (Nib-E draws the window buttons itself).",
+  "windows": [
+    "main",
+    "w*"
+  ],
+  "permissions": [
+    "core:event:default",
+    "core:app:default",
+    "core:window:default",
+    "core:webview:default",
+    "core:window:allow-minimize",
+    "core:window:allow-toggle-maximize",
+    "core:window:allow-internal-toggle-maximize",
+    "core:window:allow-start-dragging",
+    "core:window:allow-is-maximized"
+  ]
 }

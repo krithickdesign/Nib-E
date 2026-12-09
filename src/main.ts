@@ -19,6 +19,7 @@ import {
   redactNow,
   setOpenHook,
   setPasswordAsker,
+  setUnprotectNotice,
   TooManyTabs,
 } from './doc';
 import { afterOpen, discardRecovery, dropRecovery, flush, flushAll, listBooks, pendingRecovery, restoreRecovery, setRecoveryIdle, setRestoreNotice, startAutosave, writeBook } from './library';
@@ -26,7 +27,7 @@ import { uid, type Template } from './model';
 import { startPdfium } from './pdf/pdfium';
 import { loadScreenFonts } from './fonts';
 import { checkImages } from './pdf/verify';
-import { invoke, isDesktop, listen } from './platform/env';
+import { appWindow, invoke, isDesktop, isMac, listen } from './platform/env';
 import { droppedRefs, hasSaveWindow, pickPdfs, prepareSaving, readPath, renameRef, setDownloadNotice, type FileRef } from './platform/files';
 import { exportBackup, exportFlattened, exportNotesOnly, exportText, exportWithNotes, printDoc, restoreBackup, saveDoc, saveDocAs } from './saving';
 import { LibraryView } from './ui/libraryview';
@@ -39,6 +40,11 @@ import { ContextBar } from './ui/contextbar';
 import { copySelection, cutSelection, duplicateSelection, hasClip, pasteClipboard } from './ui/clipboard';
 import { ask } from './ui/dialog';
 import { Dock } from './ui/dock';
+import { FindBar } from './ui/find';
+import { FocusTimer } from './ui/timer';
+import { startNibby } from './nibby/pet';
+import { petSignal } from './nibby/signals';
+import { pet, saved as petSaved } from './nibby/state';
 import { helpSeen, openHelp } from './ui/help';
 import { icon } from './ui/icons';
 import { Sidebar } from './ui/sidebar';
@@ -55,6 +61,9 @@ function esc(s: string): string {
 }
 
 let busy = false;
+/** Files the desktop app asked to open while Nib-E was busy: opened one after another (none is dropped). */
+const pendingPaths: string[] = [];
+let openingPaths = false;
 async function withBusy<T>(label: string, fn: () => Promise<T>): Promise<T | undefined> {
   if (busy) return undefined;
   busy = true;
@@ -75,6 +84,7 @@ async function withBusy<T>(label: string, fn: () => Promise<T>): Promise<T | und
     busy = false;
     app.classList.remove('busy');
     saveBtn.innerHTML = old;
+    if (!openingPaths && pendingPaths.length) void openPaths([]);
   }
 }
 
@@ -82,6 +92,9 @@ let viewer: Viewer;
 let notebook: Viewer;
 let panel: ToolPanel;
 let saveMenu: SaveMenu;
+let helpMenu: HelpMenu;
+let dock: Dock;
+let find: FindBar;
 
 /** The viewer that holds the current selection or edit, if any. */
 function activeViewer(): Viewer {
@@ -102,7 +115,7 @@ function setupChrome(): void {
   label('btn-merge', 'addfile', 'Add PDF', 'Add pages from another PDF to the end of this one');
   label('btn-save', 'save', 'Save', 'Save as PDF (Ctrl+S)');
   label('btn-study', 'study', 'Study', 'Study mode: PDF beside a notebook');
-  label('btn-full', 'fullscreen', 'Full page', 'Full page (F)');
+  label('btn-full', 'fullscreen', 'Full page', 'Full page (F or F11)');
   label('btn-tools', 'tools', 'Toolbox', 'Show or hide the toolbox');
   label('btn-help', 'help', 'Help', 'Help, shortcuts and feedback');
   $('exit-full').innerHTML = `${icon('exitFull')}<span>Exit full page</span>`;
@@ -125,21 +138,21 @@ function setupChrome(): void {
   $('btn-study').addEventListener('click', () => store.setStudy(!store.study));
   $('btn-full').addEventListener('click', () => store.setFullpage(true));
   $('btn-tools').addEventListener('click', () => store.setPrefs({ rightOpen: !store.prefs.rightOpen }));
-  const helpMenu = new HelpMenu($('btn-help'), $('help-menu'));
+  helpMenu = new HelpMenu($('btn-help'), $('help-menu'));
   startRatePrompt();
   $('btn-help').setAttribute('aria-haspopup', 'menu');
   $('btn-help').setAttribute('aria-expanded', 'false');
   $('btn-help').addEventListener('click', () => helpMenu.toggle());
-  // The logo opens the start page in a new window (or tab), next to the open files.
+  // The logo. Desktop app: opens a PDF in a new tab (no second window).
+  // Web: the Nib-E website's landing page in a new browser tab; the single
+  // offline file has no landing page, so it opens a fresh Nib-E start screen.
   const brand = document.querySelector('.brand') as HTMLElement;
   brand.setAttribute('role', 'button');
   brand.tabIndex = 0;
-  // Web: the Nib-E website's landing page. Desktop app and the single offline
-  // file have no landing page, so they open a fresh Nib-E start screen.
   const landing = isDesktop() ? null : landingUrl(location.href);
-  brand.title = landing ? `${APP_NAME} home page (new tab)` : `New ${APP_NAME} ${isDesktop() ? 'window' : 'tab'}`;
+  brand.title = isDesktop() ? 'Open a PDF in a new tab (Ctrl+O)' : landing ? `${APP_NAME} home page (new tab)` : `New ${APP_NAME} tab`;
   const openStart = () => {
-    if (isDesktop()) void invoke('new_window').catch((e) => toast(String(e), 'error'));
+    if (isDesktop()) void openDialog();
     else window.open(landing ?? location.href.split('#')[0], '_blank');
   };
   brand.addEventListener('click', openStart);
@@ -151,6 +164,9 @@ function setupChrome(): void {
   });
   $('exit-full').addEventListener('click', () => store.setFullpage(false));
   $('full-study').addEventListener('click', () => store.setStudy(!store.study));
+  $('dock-show').innerHTML = `${icon('chevU')}<span>Tools</span>`;
+  $('dock-show').title = 'Show the tool bar';
+  $('dock-show').addEventListener('click', () => setDockHidden(false));
   $('btn-check').addEventListener('click', () => store.setPanel(store.panel === 'check' && store.prefs.rightOpen ? 'home' : 'check'));
   $('nb-add').addEventListener('click', () => {
     const last = store.notes[store.notes.length - 1];
@@ -222,7 +238,8 @@ function applyUiScale(): void {
   document.documentElement.style.setProperty('--ui', String(ui));
   app.classList.toggle('phone', phone);
   // Top bar breakpoints in interface units (see styles.css "narrow top bar").
-  const eff = viewW() / ui;
+  // The window buttons (desktop app, 3 × 46 screen pixels) take room in the bar too.
+  const eff = viewW() / ui - (app.classList.contains('win-bar') ? 138 / ui : 0);
   for (const w of [1180, 960, 700, 440]) app.classList.toggle(`tb-${w}`, eff <= w);
   const changed = ui !== appliedUi;
   appliedUi = ui;
@@ -307,7 +324,36 @@ function setupNotebookBar(): void {
   renderNotebookBar();
 }
 
+/** Hides the tool bar at the bottom (the tool and the PDF stay as they are). */
+function setDockHidden(hidden: boolean): void {
+  if (hidden) dock.closePopups();
+  app.classList.toggle('dock-hidden', hidden);
+  if (!hidden && store.fullpage) app.classList.add('dock-peek');
+}
+
+/** Esc: closes menus and pop-ups first (nothing on the pages is touched). True when something closed. */
+function closePopups(): boolean {
+  let closed = false;
+  if (saveMenu.opened) {
+    saveMenu.close();
+    closed = true;
+  }
+  if (helpMenu.opened) {
+    helpMenu.close();
+    closed = true;
+  }
+  if (dock.closePopups()) closed = true;
+  const insert = document.querySelector<HTMLElement>('#side-actions .menu:not([hidden])');
+  if (insert) {
+    insert.hidden = true;
+    document.querySelector('#side-actions [aria-expanded="true"]')?.setAttribute('aria-expanded', 'false');
+    closed = true;
+  }
+  return closed;
+}
+
 function setupLayout(): void {
+  let wasFull = store.fullpage;
   store.on((why) => {
     if (why === 'prefs' || why === 'mode' || why === 'notes' || why === 'doc' || why === 'tabs') renderLayout();
     if (why === 'prefs') {
@@ -320,12 +366,13 @@ function setupLayout(): void {
       store.addNote('lined', uid('n'), { quiet: true });
     }
     if (why === 'mode') {
-      if (store.fullpage) {
-        document.documentElement.requestFullscreen?.().catch(() => undefined);
-        requestAnimationFrame(() => viewer.fit('page'));
-      } else {
-        if (document.fullscreenElement) void document.exitFullscreen().catch(() => undefined);
-        requestAnimationFrame(() => viewer.fit('width'));
+      // Only when full page changes (study mode sends 'mode' too).
+      if (store.fullpage !== wasFull) {
+        wasFull = store.fullpage;
+        if (isDesktop()) void invoke('set_fullscreen', { fullscreen: store.fullpage }).catch(() => undefined);
+        else if (store.fullpage) document.documentElement.requestFullscreen?.().catch(() => undefined);
+        else if (document.fullscreenElement) void document.exitFullscreen().catch(() => undefined);
+        requestAnimationFrame(() => viewer.fit(store.fullpage ? 'page' : 'width'));
       }
       if (store.study) requestAnimationFrame(() => notebook.fit('width'));
     }
@@ -606,17 +653,24 @@ async function openMany(files: File[], refs: (FileRef | null)[] = []): Promise<v
 
 /** Files opened by path in the desktop app (Open with…, drag and drop, double-click). */
 async function openPaths(paths: string[]): Promise<void> {
-  for (const p of paths) {
-    if (!/\.pdf$/i.test(p)) {
-      toast(`${p.split(/[\\/]/).pop()} is not a PDF.`, 'error');
-      continue;
+  pendingPaths.push(...paths);
+  if (openingPaths || busy) return;
+  openingPaths = true;
+  try {
+    while (pendingPaths.length && !busy) {
+      const p = pendingPaths.shift()!;
+      if (!/\.pdf$/i.test(p)) {
+        toast(`${p.split(/[\\/]/).pop()} is not a PDF.`, 'error');
+        continue;
+      }
+      const state = await withBusy('Opening…', async () => {
+        const f = await readPath(p);
+        return openBytes(f.name, f.bytes, { ref: f.ref });
+      });
+      if (state) afterOpened();
     }
-    const state = await withBusy('Opening…', async () => {
-      const f = await readPath(p);
-      return openBytes(f.name, f.bytes, { ref: f.ref });
-    });
-    if (!state) break;
-    afterOpened();
+  } finally {
+    openingPaths = false;
   }
 }
 
@@ -747,6 +801,7 @@ async function save(): Promise<boolean> {
   if (!doc) return false;
   if (!(await redactionsHandled())) return false;
   const r = await withBusy('Saving…', () => saveDoc(store.doc!));
+  if (r === 'saved') petSignal('saved');
   return r === 'saved' || r === 'kept';
 }
 
@@ -755,6 +810,7 @@ async function saveAsNew(): Promise<boolean> {
   if (!store.doc) return false;
   if (!(await redactionsHandled())) return false;
   const r = await withBusy('Saving…', () => saveDocAs(store.doc!));
+  if (r === 'saved') petSignal('saved');
   return r === 'saved';
 }
 
@@ -819,6 +875,9 @@ async function menuAction(a: MenuAction): Promise<void> {
 }
 
 function setupPassword(): void {
+  setUnprotectNotice(() =>
+    toast('This file was password protected. The copy Nib-E saved is not, so that its form fields (or signature) could be added. To protect it again, use Toolbox → Password lock.', 'info', 9000),
+  );
   const dlg = $<HTMLDialogElement>('pw-dialog');
   const input = $<HTMLInputElement>('pw-input');
   setPasswordAsker(
@@ -889,6 +948,28 @@ function setupDrop(): void {
 }
 
 function setupKeys(): void {
+  // F11 (full page) and Ctrl+F (find) also work while typing: captured first.
+  window.addEventListener(
+    'keydown',
+    (e) => {
+      const mod = e.ctrlKey || e.metaKey;
+      if (!store.doc || e.altKey || document.querySelector('dialog[open]')) return;
+      if (e.key === 'F11' && !mod) {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        if (!e.repeat) store.setFullpage(!store.fullpage);
+      } else if (mod && !e.shiftKey && e.key.toLowerCase() === 'f') {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        setDockHidden(false);
+        find.open();
+      } else if (e.key === 'F3' && !mod && find.opened) {
+        e.preventDefault();
+        find.step(e.shiftKey ? -1 : 1);
+      }
+    },
+    true,
+  );
   const toolKeys: Record<string, Tool> = { v: 'select', h: 'hand', t: 'text', p: 'pen', m: 'highlighter', e: 'eraser', s: 'sign', n: 'note', r: 'shape', u: 'markup' };
   window.addEventListener('keydown', (e) => {
     const t = e.target as HTMLElement;
@@ -942,6 +1023,7 @@ function setupKeys(): void {
       e.preventDefault();
       activeViewer().deleteSelection();
     } else if (e.key === 'Escape') {
+      if (closePopups()) return;
       if (viewer.hasTextSelection()) viewer.clearTextSelection();
       else if (store.sel) store.select(null);
       else if (store.fullpage) store.setFullpage(false);
@@ -1045,10 +1127,56 @@ async function closeApp(): Promise<void> {
   await invoke('close_app');
 }
 
+/**
+ * Desktop app: one bar at the top. The system title bar is off; Nib-E's bar
+ * moves the window (drag, double-click to maximise) and has the window buttons.
+ * macOS keeps its own buttons, drawn over the left end of the bar.
+ */
+function setupTitleBar(): void {
+  const bar = document.querySelector('.topbar') as HTMLElement;
+  for (const el of [bar, document.querySelector('.docinfo'), $('docmeta'), document.querySelector('.top-actions')]) el?.setAttribute('data-tauri-drag-region', '');
+  if (isMac()) {
+    app.classList.add('mac-bar');
+    return;
+  }
+  const win = appWindow();
+  if (!win) return;
+  app.classList.add('win-bar');
+  const box = $('win-ctrls');
+  const glyph = {
+    min: '<path d="M0.5 5.5h10"/>',
+    max: '<rect x="0.5" y="0.5" width="10" height="10"/>',
+    restore: '<rect x="0.5" y="2.5" width="8" height="8"/><path d="M2.5 2.5v-2h8v8h-2"/>',
+    close: '<path d="M0.5 0.5l10 10M10.5 0.5l-10 10"/>',
+  };
+  const svg = (g: string) => `<svg viewBox="0 0 11 11" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1">${g}</svg>`;
+  box.innerHTML = `<button type="button" class="win-btn" data-win="min" title="Minimize" aria-label="Minimize">${svg(glyph.min)}</button><button type="button" class="win-btn" data-win="max" title="Maximize" aria-label="Maximize">${svg(glyph.max)}</button><button type="button" class="win-btn win-close" data-win="close" title="Close" aria-label="Close">${svg(glyph.close)}</button>`;
+  box.hidden = false;
+  const maxBtn = box.querySelector('[data-win="max"]') as HTMLButtonElement;
+  const showState = async () => {
+    const on = await win.isMaximized().catch(() => false);
+    maxBtn.innerHTML = svg(on ? glyph.restore : glyph.max);
+    maxBtn.title = on ? 'Restore' : 'Maximize';
+    maxBtn.setAttribute('aria-label', maxBtn.title);
+  };
+  box.addEventListener('click', (e) => {
+    const a = ((e.target as HTMLElement).closest('[data-win]') as HTMLElement | null)?.dataset.win;
+    if (a === 'min') void win.minimize();
+    else if (a === 'max') void win.toggleMaximize().then(showState);
+    else if (a === 'close') void closeApp();
+  });
+  void win.onResized(() => void showState());
+  void showState();
+  appliedUi = 0;
+  applyUiScale();
+}
+
 async function setupDesktop(): Promise<void> {
   if (!isDesktop()) return;
   app.classList.add('desktop');
-  listen<string[]>('nib://open-paths', (paths) => void openPaths(paths));
+  setupTitleBar();
+  // Wait until the listener is in place, so files sent at start-up are not missed.
+  await listen<string[]>('nib://open-paths', (paths) => void openPaths(paths));
   // Dropped files arrive as nib://open-paths (the app first allows Nib-E to read them).
   listen('tauri://drag-drop', () => ($('dropzone').hidden = true));
   listen('tauri://drag-enter', () => ($('dropzone').hidden = false));
@@ -1086,7 +1214,8 @@ async function boot(): Promise<void> {
   viewer = new Viewer($('viewer'), $('pages'), 'pages');
   notebook = new Viewer($('nb-viewer'), $('nb-pages'), 'notes');
   new Sidebar($('sidebar'), viewer, withBusy);
-  new Dock($('dock'), {
+  dock = new Dock($('dock'), {
+    hide: () => setDockHidden(true),
     zoomBy: (f) => activeViewer().zoomBy(f),
     zoomTo: (z) => viewer.zoomBy(z / Math.max(0.01, store.zoom)),
     fit: (m) => {
@@ -1095,11 +1224,32 @@ async function boot(): Promise<void> {
     },
     applyRedactions: () => void applyRedactions(),
   });
+  // Focus timer in the tool bar (works on its own); Nibby, the optional desk pet, joins in.
+  const timer = new FocusTimer(dock.timerSlot, $('work-ui'));
+  dock.addCloser(() => timer.close());
+  timer.extras = {
+    html: () => (pet.on ? `<label class="check-row"><input type="checkbox" id="tm-pet" ${pet.timer ? 'checked' : ''}/><span><span>${esc(pet.name)}</span> <span>joins in (+3 drops a session)</span></span></label>` : ''),
+    change: (el) => {
+      if (el.id !== 'tm-pet') return;
+      pet.timer = el.checked;
+      petSaved();
+    },
+  };
+  startNibby($('work-ui'), timer, () => store.setPanel('pet'));
+  find = new FindBar(dock.findSlot, {
+    show: (hits) => viewer.showFind(hits),
+    reveal: (i, key, r) => viewer.revealFind(i, key, r),
+    selectedText: () => (viewer.hasTextSelection() ? viewer.selectedText() : ''),
+  });
   new ContextBar($('ctxbar'), deleteSelected);
   panel = new ToolPanel($('panel'), {
     busy: withBusy,
     scrollToPage: (i) => viewer.scrollToPage(i),
     applyRedactions: () => void applyRedactions(),
+    openFind: () => {
+      setDockHidden(false);
+      find.open();
+    },
   });
   setupLayout();
   setupNotebookBar();
