@@ -21,6 +21,8 @@ use tauri::{AppHandle, DragDropEvent, Emitter, Manager, State, WebviewWindow, Wi
 use tauri_plugin_dialog::DialogExt;
 use tauri_plugin_opener::OpenerExt;
 
+mod windows_sign;
+
 /// Microsoft Store edition (NIB_EDITION=store at build time): the Store installs
 /// updates, so the "latest version" website link is switched off.
 const STORE_EDITION: bool = match option_env!("NIB_EDITION") {
@@ -494,7 +496,7 @@ pub fn run() {
             }
             _ => {}
         })
-        .invoke_handler(tauri::generate_handler![pick_open, pick_save, read_file, write_file, rename_file, startup_files, print_page, set_fullscreen, open_website, open_review, open_form, close_app, new_window])
+        .invoke_handler(tauri::generate_handler![pick_open, pick_save, read_file, write_file, rename_file, startup_files, print_page, set_fullscreen, open_website, open_review, open_form, close_app, new_window, windows_sign::signing_certificates, windows_sign::sign_with_certificate])
         .build(tauri::generate_context!())
         .expect("error while starting Nib-E")
         .run(|app, event| {

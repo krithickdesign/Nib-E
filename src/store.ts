@@ -132,7 +132,7 @@ export interface Prefs {
   noteColor: string;
   stamp: { label: string; color: string };
   stampDate: boolean;
-  fieldKind: 'text' | 'check';
+  fieldKind: 'text' | 'check' | 'signature';
   fillable: boolean;
   sanitize: boolean;
   rasterize: boolean;
@@ -261,6 +261,7 @@ class Store {
   sel: Selection | null = null;
   editing: Selection | null = null;
   panel: PanelView = 'home';
+  signatureField: string | null = null;
   study = false;
   fullpage = false;
   /** Image waiting to be placed with the image tool. */
@@ -306,6 +307,7 @@ class Store {
 
   /** Shows another open document. */
   activate(doc: DocState | null): void {
+    this.signatureField = null;
     if (doc === this.doc) return;
     this.doc = doc;
     this.sel = null;

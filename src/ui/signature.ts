@@ -1,6 +1,9 @@
 // Drawn signatures: draw once in a pad, then tap a page to place it.
 // The signature is saved in this browser only (never uploaded).
 import { drawLive } from '../ink/stroke';
+import greatVibes from '@fontsource/great-vibes/files/great-vibes-latin-400-normal.woff2?inline';
+import dancingScript from '@fontsource/dancing-script/files/dancing-script-latin-400-normal.woff2?inline';
+import pacifico from '@fontsource/pacifico/files/pacifico-latin-400-normal.woff2?inline';
 import { toPage, uid, type InkItem, type PageEntry, type Pt } from '../model';
 
 export interface Signature {
@@ -12,6 +15,40 @@ export interface Signature {
 const KEY = 'nib.signature.v1';
 const PAD_PEN = 3.4; // pad pixels
 const PLACE_WIDTH = 150; // points
+export const SIGNATURE_FONTS = [
+  { name: 'Great Vibes', url: greatVibes },
+  { name: 'Dancing Script', url: dancingScript },
+  { name: 'Pacifico', url: pacifico },
+] as const;
+
+export interface SignatureTextStyle {
+  font: (typeof SIGNATURE_FONTS)[number]['name'];
+  bold: boolean;
+  italic: boolean;
+  underline: boolean;
+}
+
+export const DEFAULT_SIGNATURE_STYLE: SignatureTextStyle = {
+  font: 'Great Vibes', bold: false, italic: false, underline: false,
+};
+
+const signatureFonts = new Map<string, Promise<FontFace>>();
+
+function loadSignatureFont(name: SignatureTextStyle['font']): Promise<FontFace> {
+  let loaded = signatureFonts.get(name);
+  if (!loaded) {
+    const { url } = SIGNATURE_FONTS.find((font) => font.name === name) ?? SIGNATURE_FONTS[0];
+    loaded = new FontFace(`Nib-E ${name}`, `url("${url}")`).load().then((face) => {
+      document.fonts.add(face);
+      return face;
+    }).catch((error: unknown) => {
+      signatureFonts.delete(name);
+      throw error;
+    });
+    signatureFonts.set(name, loaded);
+  }
+  return loaded;
+}
 
 export function savedSignature(): Signature | null {
   try {
@@ -30,6 +67,52 @@ export async function getSignature(): Promise<Signature | null> {
 
 export function hasSignature(): boolean {
   return !!(memory ?? savedSignature());
+}
+
+/** Renders a visual mark for embedding in a PDF signature appearance. */
+export async function signatureGraphic(mark: Signature | string, style = DEFAULT_SIGNATURE_STYLE): Promise<Uint8Array> {
+  const canvas = document.createElement('canvas');
+  const ctx = canvas.getContext('2d')!;
+  const ink = '#1b1f2e';
+  if (typeof mark === 'string') {
+    await loadSignatureFont(style.font);
+    await document.fonts.load(`52px "${style.font}"`, mark);
+    const font = `52px "Nib-E ${style.font}", "${style.font}"`;
+    ctx.font = font;
+    const metrics = ctx.measureText(mark);
+    const left = Math.max(0, metrics.actualBoundingBoxLeft);
+    const right = Math.max(metrics.width, metrics.actualBoundingBoxRight);
+    const baseline = 12 + metrics.actualBoundingBoxAscent;
+    const slant = style.italic ? 0.2 : 0;
+    canvas.width = Math.ceil(left + right + slant * (metrics.actualBoundingBoxAscent + metrics.actualBoundingBoxDescent)) + 24;
+    canvas.height = Math.ceil(baseline + Math.max(metrics.actualBoundingBoxDescent, style.underline ? 9 : 0)) + 12;
+    ctx.font = font;
+    ctx.fillStyle = ink;
+    ctx.strokeStyle = ink;
+    const x = 12 + left + slant * metrics.actualBoundingBoxDescent;
+    ctx.save();
+    ctx.translate(x, baseline);
+    ctx.transform(1, 0, -slant, 1, 0, 0);
+    if (style.bold) {
+      ctx.lineWidth = 1.6;
+      ctx.lineJoin = 'round';
+      ctx.strokeText(mark, 0, 0);
+    }
+    ctx.fillText(mark, 0, 0);
+    ctx.restore();
+    if (style.underline) ctx.fillRect(x, baseline + 7, metrics.width, style.bold ? 2.4 : 1.4);
+  } else {
+    const scale = Math.min(2, 900 / Math.max(mark.w, mark.h));
+    canvas.width = Math.ceil(mark.w * scale) + 16;
+    canvas.height = Math.ceil(mark.h * scale) + 16;
+    ctx.setTransform(scale, 0, 0, scale, 8, 8);
+    for (const stroke of mark.strokes) {
+      drawLive(ctx, { kind: 'pen', color: ink, size: PAD_PEN, sim: stroke.sim, pts: stroke.pts });
+    }
+  }
+  const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/png'));
+  if (!blob) throw new Error('Could not create the signature graphic.');
+  return new Uint8Array(await blob.arrayBuffer());
 }
 
 export function placeSignature(sig: Signature, entry: PageEntry, cx: number, cy: number, color: string): InkItem[] {

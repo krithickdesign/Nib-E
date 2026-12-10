@@ -145,7 +145,7 @@ export interface RedactItem extends Base, Rect {
 /** A form field added by hand in the Form builder. */
 export interface FieldItem extends Base, Rect {
   type: 'field';
-  kind: 'text' | 'check';
+  kind: 'text' | 'check' | 'signature';
   name: string;
 }
 

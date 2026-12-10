@@ -2,10 +2,11 @@
 // because it builds correct radio groups (one field, several buttons).
 import { PDFDocument, StandardFonts, rgb, type PDFFont } from 'pdf-lib';
 import type { FontFamily } from './core';
+import { addSignatureField } from './sign';
 
 export interface OutField {
   page: number;
-  kind: 'text' | 'check' | 'radio';
+  kind: 'text' | 'check' | 'radio' | 'signature';
   /** PDF user space, origin bottom-left. */
   rect: { x: number; y: number; w: number; h: number };
   name: string;
@@ -63,6 +64,8 @@ export async function addFillableFields(bytes: Uint8Array, fields: OutField[]): 
       const cb = form.createCheckBox(unique(f.option ? `${f.name} ${f.option}` : f.name));
       cb.addToPage(page, { ...at, ...clear, textColor: rgb(0.1, 0.12, 0.18) });
       if (f.checked) cb.check();
+    } else if (f.kind === 'signature') {
+      addSignatureField(pdf, page, unique(f.name), f.rect);
     } else {
       const key = f.group ?? `${f.page}:${f.rect.x}:${f.rect.y}`;
       const list = groups.get(key) ?? [];
