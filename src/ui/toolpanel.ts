@@ -97,7 +97,7 @@ const GROUPS: ToolGroup[] = [
     tools: [
       { view: 'redact', label: 'PDF redaction', icon: 'redact', desc: 'Remove text and images for good', keys: 'redact black out censor hide blackout privacy' },
       { view: 'protect', label: 'Password lock', icon: 'protect', desc: 'Password with AES-256', keys: 'password encrypt lock protect secure' },
-      { view: 'signatures', label: 'Digital signatures', icon: 'certificate', desc: 'Check signatures, sign with a certificate', keys: 'certificate verify validate p12 pfx' },
+      { view: 'signatures', label: 'Digital signatures', icon: 'certificate', desc: 'Check signatures, sign with a certificate', keys: 'certificate verify validate p12 pfx cac piv smart card windows' },
       { view: 'check', label: 'Safety report', icon: 'shield', desc: 'What this file contains (safe mode)', keys: 'safe mode security scripts javascript malware' },
     ],
   },
