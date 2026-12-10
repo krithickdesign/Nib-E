@@ -14,6 +14,11 @@ The Help tour (top right, **?**) explains the basics in a minute.
 
 ## Things to try
 
+**New in 0.7.1**
+- [ ] Toolbox → Nibby: does the switch at the top turn Nibby on and off? Does About Nibby explain it well?
+- [ ] Click Nibby: a boop. Double-click: the quick menu. Do Shop, Progress, Mood and drops and Settings open the right thing?
+- [ ] Help → About: do the developer and contributor links open in your browser (also in the desktop app)?
+
 **New in 0.7.0**
 - [ ] Ctrl+F: search a word. Are all matches highlighted? Do Enter and Shift+Enter jump between them?
 - [ ] Toolbox: type “split” or “password” in the search box. Does the right tool show up?

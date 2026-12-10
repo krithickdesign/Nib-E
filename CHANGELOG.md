@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.7.1
+
+**Changed**
+- Toolbox → Nibby: an on/off switch at the top (it replaces “Show Nibby” in the settings) and an **About Nibby** button with a short explanation: moods, ink drops, shop, unlocks, the quick menu and privacy.
+- Click Nibby for a boop: it squishes, closes its eyes happily and says “Boop!” (every pet).
+- Double-click Nibby for a quick menu around it: Shop, Progress, Mood and drops (with time to the next drop), Settings. Shop, progress and mood open in a small card beside Nibby; Settings opens Toolbox → Nibby. The Toolbox no longer opens by itself. Esc or a click elsewhere closes it; Enter on Nibby opens it from the keyboard.
+- About names the developer, [Krithick Ravi](https://www.krithick.com), and the people who helped, linked to their GitHub profiles: [tiagoanoliveira](https://github.com/tiagoanoliveira). The desktop app opens these links in your browser (only these addresses).
+- What's new thanks contributors with a link.
+
 ## 0.7.0
 
 **New**
@@ -25,7 +34,7 @@
 - Desktop app: the logo opens a PDF in a new tab (instead of a second window).
 - Desktop app: one bar at the top instead of two. The system title bar is gone; minimize, maximize and close sit at the right end of Nib-E's bar (Windows and Linux), and the bar moves the window (drag, double-click to maximize). macOS keeps its own red, yellow and green buttons, drawn over the bar. Close still asks about unsaved changes.
 - New users start with the interface at 125 % (was 150 %); existing settings are kept.
-- The desktop open queue, the Save menu fix, F11, the hide button, Esc, 125 % and the logo come from pull request #1 by tiagoanoliveira, rebuilt and credited (README → Thanks).
+- The desktop open queue, the Save menu fix, F11, the hide button, Esc, 125 % and the logo come from pull request #1 by [tiagoanoliveira](https://github.com/tiagoanoliveira), rebuilt and credited (README → Thanks).
 
 ## 0.6.3
 

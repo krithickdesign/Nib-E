@@ -1544,7 +1544,12 @@ def main():
         # Nibby.
         n.evaluate("window.__nib.store.setPanel('pet')")
         n.wait_for_timeout(150)
-        n.click("[data-pet='on']")
+        check("Toolbox → Nibby has the on/off switch and About Nibby", n.locator("#pet-on").is_visible() and not n.locator("#pet-on").is_checked() and n.locator("[data-pet='about']").is_visible())
+        n.click("[data-pet='about']")
+        n.wait_for_timeout(200)
+        check("...About Nibby explains it in a pop-up", n.locator("#modal[open] h2").inner_text() == "About Nibby")
+        n.locator("#modal [data-x='close']").last.click()
+        n.locator("#pet-on").check()
         n.wait_for_timeout(500)
         rec = json.loads(n.evaluate("localStorage.getItem('nib.pet.v1')"))
         check("Nibby: say hello shows the pet, 20 drops gift + 1 for today", n.locator(".nibby").is_visible() and rec["on"] and rec["drops"] == 21, str(rec.get("drops")))
@@ -1569,6 +1574,31 @@ def main():
         ink = n.locator(".pet-item", has=n.locator("[data-pet='feed'][data-id='ink']"))
         check("...the ink bottle is Nibby's own (not for the turtle)", "Nibby only" in ink.inner_text() and "off" in (ink.get_attribute("class") or ""))
         n.click("[data-pet='species'][data-id='nib']")
+        # One click: boop. Double-click: quick menu (shop, progress, mood and drops, settings).
+        n.click(".nibby > svg")
+        n.wait_for_timeout(450)
+        check("one click on Nibby: a boop", "boop" in (n.get_attribute(".nibby > svg", "class") or "") and n.inner_text(".nibby-bubble") in ("Boop!", "Hi!", "Hehe", "Keep going!"), n.inner_text(".nibby-bubble"))
+        n.wait_for_timeout(700)
+        n.dblclick(".nibby > svg")
+        n.wait_for_timeout(400)
+        check("double-click: a quick menu with four choices", n.locator(".nibby-menu:not([hidden]) .nibby-menu-btn").count() == 4)
+        n.click(".nibby-menu-btn[data-nbm='stats']")
+        n.wait_for_timeout(200)
+        check("...Mood and drops opens a card beside Nibby", n.locator(".nibby-pop").is_visible() and "Ink drops" in n.inner_text(".nibby-pop"))
+        n.keyboard.press("Escape")
+        n.wait_for_timeout(150)
+        check("...Esc closes it", n.locator(".nibby-pop").is_hidden())
+        n.dblclick(".nibby > svg")
+        n.wait_for_timeout(400)
+        n.click(".nibby-menu-btn[data-nbm='shop']")
+        n.wait_for_timeout(200)
+        check("...Shop opens the shop beside Nibby", n.locator(".nibby-pop [data-pet='tab']").count() == 3)
+        n.click(".nibby-pop [data-nbp='close']")
+        n.dblclick(".nibby > svg")
+        n.wait_for_timeout(400)
+        n.click(".nibby-menu-btn[data-nbm='settings']")
+        n.wait_for_timeout(200)
+        check("...Settings opens Toolbox → Nibby", n.evaluate("window.__nib.store.panel") == "pet")
 
         # Protected file (owner restrictions): fillable fields and splitting work, and Nib-E says the copy is unprotected.
         prot = OUT / "protected-owner.pdf"
@@ -1582,6 +1612,15 @@ def main():
         check("protected PDF + form field: saves (no encryption error), with the field", "Test field" in names, str(names))
         check("...the copy is unprotected and Nib-E says so", not out.is_encrypted and "password protected" in n.locator("#toasts").inner_text())
         close_tab(n)
+
+        # About: the developer and contributors are credited, with links.
+        n.click("#btn-help")
+        n.click("#help-menu [data-help='about']")
+        n.wait_for_timeout(200)
+        dev = n.locator("#modal .credit-dev a")
+        helpers = n.locator("#modal .credit-help a")
+        check("About credits the developer (website) and contributors (GitHub)", dev.count() == 1 and dev.get_attribute("href").startswith("https://") and helpers.count() >= 1 and all(helpers.nth(i).get_attribute("href").startswith("https://github.com/") for i in range(helpers.count())))
+        n.locator("#modal [data-x='close']").last.click()
 
         # Desktop app (simulated): one bar at the top, with the window buttons in it.
         wctx = browser.new_context(bypass_csp=True, viewport={"width": 1600, "height": 700})

@@ -159,8 +159,9 @@ Third-party parts: PDFium (BSD-3 / Apache-2.0), EmbedPDF (MIT), pdf-lib (MIT), f
 perfect-freehand (MIT), node-forge (BSD-3 / GPL-2.0 dual, used under BSD-3), Tesseract, tesseract.js and
 tessdata_best (Apache-2.0), fonts via Fontsource (Hanken Grotesk, IBM Plex Mono, Bricolage Grotesque, Fredoka) and `src/assets/fonts` (SIL OFL 1.1, see LICENSES.md there).
 
-## Thanks
+## Credits
 
-- **tiagoanoliveira** for pull request #1 (desktop fixes). Its ideas were rebuilt in 0.7.0: files opened while
+- Developer: [Krithick Ravi](https://www.krithick.com)
+- Contributors: [tiagoanoliveira](https://github.com/tiagoanoliveira), pull request #1 (desktop fixes). Its ideas were rebuilt in 0.7.0: files opened while
   Nib-E is busy are queued, F11 full screen in the desktop app, a button to hide the tool bar, the Save menu race fix,
   Esc to close menus, a smaller default interface size and the logo opening a PDF in a new tab.

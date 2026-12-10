@@ -10,7 +10,9 @@ import './nibby.css';
 import { MEAL, MEAL_MS, SPECIES, mealSVG, petSVG, type PetLook } from './data';
 import { onPetSignal, type PetSignal } from './signals';
 import { ageMood, checkUnlocks, EARN_MS, earn, feed as payFeed, MOOD_FLOOR, MOOD_HOUR, moodKey, onPetChange, pet, quietSave, reload, rollDay, saved, setOn, SESSION_BONUS } from './state';
+import { progressHtml, petClick, shopHtml, statsHtml } from './panel';
 import { store } from '../store';
+import { icon } from '../ui/icons';
 import type { FocusTimer } from '../ui/timer';
 import { toast } from '../ui/toast';
 
@@ -72,6 +74,11 @@ export class Nibby {
   private openedAt = 0;
   private offerT = 0;
   private drag: { rz: boolean; x: number; y: number; right: number; bottom: number; size: number; moved: boolean } | null = null;
+  private clickT = 0;
+  /** The quick menu (double-click) and the card it opens. */
+  private menu: HTMLDivElement;
+  private pop: HTMLDivElement;
+  private popKind: 'shop' | 'progress' | 'stats' | null = null;
 
   constructor(
     private host: HTMLElement,
@@ -89,9 +96,22 @@ export class Nibby {
     this.card = document.createElement('aside');
     this.card.className = 'nibby-card';
     this.card.hidden = true;
-    host.append(this.box, this.card);
+    this.menu = document.createElement('div');
+    this.menu.className = 'nibby-menu';
+    this.menu.hidden = true;
+    this.menu.setAttribute('role', 'menu');
+    this.menu.setAttribute('aria-label', 'Nibby');
+    this.pop = document.createElement('div');
+    this.pop.className = 'nibby-pop';
+    this.pop.hidden = true;
+    this.pop.setAttribute('role', 'dialog');
+    host.append(this.box, this.card, this.menu, this.pop);
     this.listen();
-    onPetChange(() => this.apply());
+    this.wireMenus();
+    onPetChange(() => {
+      this.apply();
+      if (this.popKind) this.renderPop();
+    });
     onPetSignal((s) => this.signal(s));
     timer.onDone((mode) => this.timerDone(mode));
     this.apply();
@@ -117,6 +137,7 @@ export class Nibby {
       this.int = 0;
       this.meal = null;
     }
+    if (!on) this.closeMenus();
     if (on) {
       this.redraw();
       this.place();
@@ -225,6 +246,7 @@ export class Nibby {
       this.box.setPointerCapture(e.pointerId);
       const cs = getComputedStyle(this.box);
       this.drag = { rz: (e.target as HTMLElement).classList.contains('nibby-rz'), x: e.clientX, y: e.clientY, right: parseFloat(cs.right) || 0, bottom: parseFloat(cs.bottom) || 0, size: pet.size, moved: false };
+      if (!this.menu.hidden && !this.clickT) this.closeMenus();
       this.box.classList.add('drag', 'sel');
     });
     this.box.addEventListener('pointermove', (e) => {
@@ -233,7 +255,10 @@ export class Nibby {
       const ui = this.ui();
       const dx = (e.clientX - d.x) / ui;
       const dy = (e.clientY - d.y) / ui;
-      if (Math.abs(dx) + Math.abs(dy) > 3) d.moved = true;
+      if (Math.abs(dx) + Math.abs(dy) > 3 && !d.moved) {
+        d.moved = true;
+        this.closeMenus();
+      }
       if (d.rz) {
         const size = Math.round(Math.max(56, Math.min(170, d.size + dx)));
         const grow = size - d.size;
@@ -249,17 +274,138 @@ export class Nibby {
       this.box.classList.remove('drag');
       setTimeout(() => this.box.classList.remove('sel'), 1200);
       if (d.moved) saved();
-      else if (!d.rz) this.say(['Hi!', 'Boop', 'Need a break?', 'Keep going!'][Math.floor(Math.random() * 4)]);
+      else if (!d.rz) {
+        // One click: a boop. Two quick clicks: the quick menu (the boop waits to see which).
+        if (this.clickT) {
+          clearTimeout(this.clickT);
+          this.clickT = 0;
+          this.openMenu();
+        } else
+          this.clickT = window.setTimeout(() => {
+            this.clickT = 0;
+            this.boop();
+          }, 260);
+      }
     };
     this.box.addEventListener('pointerup', up);
     this.box.addEventListener('pointercancel', up);
-    this.box.addEventListener('dblclick', () => this.openPanel());
     this.box.addEventListener('keydown', (e) => {
       if (e.key === 'Enter' || e.key === ' ') {
         e.preventDefault();
-        this.openPanel();
+        this.openMenu();
       }
     });
+  }
+
+  /** A click: Nibby squishes, closes its eyes happily and says boop. */
+  boop(): void {
+    this.svg.classList.remove('boop');
+    void this.svg.getBoundingClientRect();
+    this.svg.classList.add('boop');
+    clearTimeout((this.boop as unknown as { t: number }).t);
+    (this.boop as unknown as { t: number }).t = window.setTimeout(() => this.svg.classList.remove('boop'), 650);
+    this.say(Math.random() < 0.8 ? 'Boop!' : ['Hi!', 'Hehe', 'Keep going!'][Math.floor(Math.random() * 3)]);
+  }
+
+  // ---------- quick menu (double-click) ----------
+
+  private wireMenus(): void {
+    this.menu.addEventListener('click', (e) => {
+      const b = (e.target as HTMLElement).closest('[data-nbm]') as HTMLElement | null;
+      if (!b) return;
+      const a = b.dataset.nbm as 'shop' | 'progress' | 'stats' | 'settings';
+      this.menu.hidden = true;
+      if (a === 'settings') {
+        this.closeMenus();
+        this.openPanel();
+      } else this.openPop(a);
+    });
+    this.pop.addEventListener('click', (e) => {
+      const b = (e.target as HTMLElement).closest('button') as HTMLElement | null;
+      if (!b) return;
+      if (b.dataset.nbp === 'close') this.closeMenus();
+      else if (b.dataset.nbp === 'settings') {
+        this.closeMenus();
+        this.openPanel();
+      } else if (b.dataset.pet) void petClick(b);
+    });
+    document.addEventListener('pointerdown', (e) => {
+      if (this.menu.hidden && this.pop.hidden) return;
+      const t = e.target as HTMLElement;
+      if (!this.menu.contains(t) && !this.pop.contains(t) && !this.box.contains(t)) this.closeMenus();
+    });
+  }
+
+  /** Where the pet is, in the page area's (interface) pixels. */
+  private petRect(): { cx: number; cy: number; w: number; h: number; hw: number; hh: number } {
+    const ui = this.ui();
+    const host = this.host.getBoundingClientRect();
+    const r = this.svg.getBoundingClientRect();
+    return { cx: (r.left + r.width / 2 - host.left) / ui, cy: (r.top + r.height * 0.5 - host.top) / ui, w: r.width / ui, h: r.height / ui, hw: host.width / ui, hh: host.height / ui };
+  }
+
+  /** Four round buttons on an arc around the pet, on the side with more room. */
+  openMenu(): void {
+    if (!pet.on || this.box.hidden) return;
+    this.pop.hidden = true;
+    this.popKind = null;
+    const p = this.petRect();
+    const items: [string, string, string][] = [
+      ['shop', 'shop', 'Shop'],
+      ['progress', 'trophy', 'Progress'],
+      ['stats', 'heart', 'Mood and drops'],
+      ['settings', 'settings', 'Settings'],
+    ];
+    // Fan out toward the open part of the page area (a little upward, away from the tool bar).
+    const toward = Math.atan2(p.hh * 0.35 - p.cy, p.hw / 2 - p.cx);
+    const r = Math.max(p.w, p.h) * 0.5 + 44;
+    const bottom = p.hh - 96;
+    this.menu.innerHTML = items
+      .map(([k, ic, label], i) => {
+        const a = toward + ((i - 1.5) * 42 * Math.PI) / 180;
+        const x = Math.max(28, Math.min(p.hw - 28, p.cx + r * Math.cos(a)));
+        const y = Math.max(28, Math.min(bottom, p.cy + r * Math.sin(a)));
+        return `<button type="button" role="menuitem" class="nibby-menu-btn" data-nbm="${k}" title="${label}" aria-label="${label}" style="left:${x.toFixed(1)}px;top:${y.toFixed(1)}px;--fx:${(p.cx - x).toFixed(1)}px;--fy:${(p.cy - y).toFixed(1)}px;--d:${i * 30}ms">${icon(ic)}<span>${label}</span></button>`;
+      })
+      .join('');
+    this.menu.hidden = false;
+    (this.menu.querySelector('button') as HTMLElement | null)?.focus({ preventScroll: true });
+    this.say('Hi!');
+  }
+
+  private openPop(kind: 'shop' | 'progress' | 'stats'): void {
+    this.popKind = kind;
+    this.renderPop();
+    this.pop.hidden = false;
+    // Beside the pet, on the side with more room; kept inside the page area.
+    const p = this.petRect();
+    const w = this.pop.offsetWidth;
+    const h = this.pop.offsetHeight;
+    const left = p.cx > p.hw / 2 ? p.cx - p.w / 2 - 12 - w : p.cx + p.w / 2 + 12;
+    const top = p.cy + p.h / 2 - h;
+    this.pop.style.left = `${Math.max(8, Math.min(p.hw - w - 8, left))}px`;
+    this.pop.style.top = `${Math.max(8, Math.min(p.hh - h - 8, top))}px`;
+  }
+
+  private renderPop(): void {
+    const kind = this.popKind;
+    if (!kind) return;
+    const title = kind === 'shop' ? 'Shop' : kind === 'progress' ? 'Progress' : 'Mood and drops';
+    const body = kind === 'shop' ? shopHtml() : kind === 'progress' ? progressHtml() : statsHtml();
+    const scroll = this.pop.querySelector('.nibby-pop-body')?.scrollTop ?? 0;
+    this.pop.setAttribute('aria-label', title);
+    this.pop.innerHTML = `<div class="nibby-pop-head"><strong>${title}</strong><button type="button" class="icon-btn sm" data-nbp="settings" title="Toolbox → Nibby" aria-label="Open Toolbox → Nibby">${icon('settings')}</button><button type="button" class="icon-btn sm" data-nbp="close" title="Close" aria-label="Close">${icon('close')}</button></div><div class="nibby-pop-body">${body}</div>`;
+    const b = this.pop.querySelector('.nibby-pop-body');
+    if (b) b.scrollTop = scroll;
+  }
+
+  /** Closes the quick menu and its card (Esc, click elsewhere). True when one was open. */
+  closeMenus(): boolean {
+    const was = !this.menu.hidden || !this.pop.hidden;
+    this.menu.hidden = true;
+    this.pop.hidden = true;
+    this.popKind = null;
+    return was;
   }
 
   /** Eyes follow the pointer while Nibby is awake. */

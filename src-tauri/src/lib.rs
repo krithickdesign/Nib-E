@@ -396,6 +396,20 @@ fn open_review(app: AppHandle) -> Result<(), String> {
     app.opener().open_url(url, None::<&str>).map_err(|e| e.to_string())
 }
 
+/// People credited in About and What's new (keep in sync with src/credits.ts).
+/// Only these pages can be opened.
+const CREDITS: &[(&str, &str)] = &[
+    ("developer", "https://www.krithick.com"),
+    ("tiagoanoliveira", "https://github.com/tiagoanoliveira"),
+];
+
+/// Opens a credited person's page in the person's normal browser.
+#[tauri::command]
+fn open_credit(app: AppHandle, id: String) -> Result<(), String> {
+    let url = CREDITS.iter().find(|(k, _)| *k == id).map(|(_, u)| *u).ok_or("Unknown link.")?;
+    app.opener().open_url(url, None::<&str>).map_err(|e| e.to_string())
+}
+
 /// Opens the feedback / survey form in the person's normal browser. Only this
 /// one address can be opened.
 #[tauri::command]
@@ -494,7 +508,7 @@ pub fn run() {
             }
             _ => {}
         })
-        .invoke_handler(tauri::generate_handler![pick_open, pick_save, read_file, write_file, rename_file, startup_files, print_page, set_fullscreen, open_website, open_review, open_form, close_app, new_window])
+        .invoke_handler(tauri::generate_handler![pick_open, pick_save, read_file, write_file, rename_file, startup_files, print_page, set_fullscreen, open_website, open_credit, open_review, open_form, close_app, new_window])
         .build(tauri::generate_context!())
         .expect("error while starting Nib-E")
         .run(|app, event| {

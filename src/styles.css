@@ -3392,6 +3392,26 @@ input[type="range"] {
   font-size: var(--text-xs);
   line-height: 1.45;
 }
+.credits {
+  display: grid;
+  gap: 6px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  margin: 10px 0;
+}
+.credit-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: var(--text-sm);
+}
+.credit-row > span:first-child {
+  color: var(--muted);
+}
+.credit-row a {
+  color: var(--accent);
+}
 .net-row {
   display: flex;
   gap: 10px;

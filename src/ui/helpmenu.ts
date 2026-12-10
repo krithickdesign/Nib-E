@@ -3,6 +3,7 @@
 // browser (filled in), or copies the text to paste anywhere.
 import { APP_NAME, buildLabel, EDITION, FORM_URL, PUBLISHER, REPO_URL, updateNote } from '../config';
 import { invoke, isDesktop } from '../platform/env';
+import { CONTRIBUTORS, creditLink, DEVELOPER } from '../credits';
 import { VERSION } from '../version';
 import { openHelp } from './help';
 import { icon } from './icons';
@@ -18,7 +19,7 @@ type HelpAction = 'tour' | 'keys' | 'new' | 'feedback' | 'survey' | 'rate' | 'pr
 const mod = /Mac|iPhone|iPad/.test(navigator.platform) ? '⌘' : 'Ctrl';
 
 /** A small modal built from HTML; resolves when closed. */
-function modal(html: string, wire?: (dlg: HTMLDialogElement, close: () => void) => void): Promise<void> {
+export function modal(html: string, wire?: (dlg: HTMLDialogElement, close: () => void) => void): Promise<void> {
   const dlg = document.getElementById('modal') as HTMLDialogElement;
   dlg.innerHTML = `<div class="modal-form info-dialog">${html}<div class="dialog-actions"><span class="grow"></span><button class="btn btn-primary" type="button" data-x="close">Close</button></div></div>`;
   return new Promise((resolve) => {
@@ -68,12 +69,15 @@ function shortcuts(): void {
 function whatsNew(): void {
   void modal(`<h2>What's new in ${APP_NAME} ${esc(VERSION)}</h2>
     <ul class="help-points compact">
+      <li>${icon('pet')}<span><strong>Nibby</strong>: an on/off switch and “About Nibby” in Toolbox → Nibby. Click Nibby for a boop; double-click for a quick menu with the shop, progress, mood and settings.</span></li>
+      <li>${icon('info')}<span><strong>About</strong> now names the developer and the people who helped.</span></li>
       <li>${icon('search')}<span><strong>Find</strong> (Ctrl+F): search the PDF's text from the tool bar at the bottom. Enter jumps to the next match.</span></li>
       <li>${icon('tools')}<span><strong>Toolbox search</strong>: type what you want to do, for example “split” or “password”.</span></li>
       <li>${icon('split')}<span><strong>Split PDF</strong> (Page manager): every few pages, or by page numbers. The parts are saved in one ZIP file.</span></li>
       <li>${icon('pet')}<span><strong>Nibby</strong>, an optional desk pet, and a <strong>focus timer</strong> in the tool bar. Nibby earns ink drops while you work. Off until you say hello (Toolbox → Nibby).</span></li>
       <li>${icon('lock')}<span><strong>Protected PDFs</strong>: adding form fields or signing no longer fails. The saved copy is then unprotected, and Nib-E tells you.</span></li>
-      <li>${icon('fullscreen')}<span>F11 for full page, Esc closes menus, a button to hide the tool bar, the interface at 125 % for new users. In the desktop app, one bar at the top with the window buttons, and the logo opens a PDF in a new tab. Thanks to tiagoanoliveira for these ideas.</span></li>
+      <li>${icon('fullscreen')}<span>F11 for full page, Esc closes menus, a button to hide the tool bar, the interface at 125 % for new users. In the desktop app, one bar at the top with the window buttons, and the logo opens a PDF in a new tab.</span></li>
+      <li>${icon('heart')}<span>Thanks to ${CONTRIBUTORS.map((c) => creditLink(c)).join(', ')} for the desktop fixes and ideas.</span></li>
       <li>${icon('edit')}<span>From 0.6: crop pages, redaction on all pages, select and copy text, edit existing text, digital signatures, text recognition, six languages.</span></li>
     </ul>`);
 }
@@ -82,6 +86,10 @@ function about(): void {
   void modal(`<div class="about-head"><span class="brand-mark big">${icon('nib')}</span><div><h2>${APP_NAME}</h2><p class="muted mono">${esc(VERSION)} · ${buildLabel(isDesktop())}</p></div></div>
     <p>The all-in-one PDF editor from the Desk-E line, published by ${esc(PUBLISHER)}. Every feature is free, and your files never leave this device.</p>
     <div class="net-row">${icon('network')}<span><strong>Network: none</strong><small>${isDesktop() ? 'The app has no permission to use the internet.' : 'This page is blocked from connecting to other websites once loaded. Only Text recognition loads its own files from this site.'} ${updateNote(isDesktop())}</small></span></div>
+    <div class="credits">
+      <div class="credit-row credit-dev"><span>Developer</span><strong>${creditLink(DEVELOPER)}</strong></div>
+      <div class="credit-row credit-help"><span>With support from</span><span>${CONTRIBUTORS.map((c) => creditLink(c)).join(', ')}</span></div>
+    </div>
     <p class="muted small">Nib-E is an independent project, not affiliated with any other PDF software maker. PDF is an open standard (ISO 32000).</p>
     <p class="muted small">MIT licence. Built on PDFium (the PDF engine inside Chrome) via EmbedPDF, pdf-lib, perfect-freehand, fflate, node-forge (certificate signing) and Tesseract (text recognition). Fonts under the SIL Open Font License.${REPO_URL && !isDesktop() ? ` Source code: <a href="${esc(REPO_URL)}" target="_blank" rel="noopener noreferrer">${esc(REPO_URL.replace(/^https:\/\//, ''))}</a>` : ''}</p>`);
 }

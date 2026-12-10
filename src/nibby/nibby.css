@@ -1180,7 +1180,208 @@
   animation: nb-breathe 2.6s ease-in-out infinite;
 }
 
+/* ---------- boop (one click) ---------- */
+.nibby > svg.boop {
+  transform-origin: 50% 85%;
+  animation: nb-boop 0.55s ease-out;
+}
+@keyframes nb-boop {
+  0% {
+    transform: scale(1, 1);
+  }
+  22% {
+    transform: scale(1.14, 0.84);
+  }
+  48% {
+    transform: scale(0.93, 1.09) translateY(-4px);
+  }
+  72% {
+    transform: scale(1.04, 0.97);
+  }
+  100% {
+    transform: scale(1, 1);
+  }
+}
+.pet.boop .eyes-open {
+  display: none;
+}
+.pet.boop .eyes-happy {
+  display: inline;
+}
+
+/* ---------- quick menu (double-click) ---------- */
+.nibby-menu {
+  position: absolute;
+  inset: 0;
+  z-index: 13;
+  pointer-events: none;
+}
+.nibby-menu[hidden] {
+  display: none;
+}
+.nibby-menu-btn {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  pointer-events: auto;
+  width: 46px;
+  height: 46px;
+  border-radius: 50%;
+  border: 1px solid var(--line);
+  background: var(--raised);
+  color: var(--fg);
+  box-shadow: var(--shadow);
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  animation: nb-menu-in 0.28s cubic-bezier(0.2, 1.4, 0.4, 1) backwards;
+  animation-delay: var(--d);
+}
+.nibby-menu-btn .icon {
+  width: 21px;
+  height: 21px;
+}
+.nibby-menu-btn span {
+  position: absolute;
+  bottom: calc(100% + 4px);
+  opacity: 0;
+  transition: opacity 0.12s;
+  left: 50%;
+  transform: translateX(-50%);
+  white-space: nowrap;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--fg);
+  background: var(--raised);
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  padding: 1px 7px;
+  pointer-events: none;
+}
+.nibby-menu-btn:hover span,
+.nibby-menu-btn:focus-visible span {
+  opacity: 1;
+}
+.nibby-menu-btn:hover,
+.nibby-menu-btn:focus-visible {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-fg);
+  outline: none;
+}
+@keyframes nb-menu-in {
+  from {
+    transform: translate(calc(-50% + var(--fx)), calc(-50% + var(--fy))) scale(0.3);
+    opacity: 0;
+  }
+}
+
+/* ---------- the card the quick menu opens ---------- */
+.nibby-pop {
+  position: absolute;
+  z-index: 14;
+  width: 300px;
+  max-height: calc(100% - 16px);
+  display: flex;
+  flex-direction: column;
+  background: var(--raised);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  box-shadow: var(--shadow);
+  overflow: hidden;
+}
+.nibby-pop[hidden] {
+  display: none;
+}
+.nibby-pop-head {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 8px 8px 8px 14px;
+  border-bottom: 1px solid var(--line);
+}
+.nibby-pop-head strong {
+  flex: 1;
+  font: 600 15px Fredoka, var(--font-ui);
+}
+.nibby-pop-body {
+  padding: 12px;
+  overflow: auto;
+  display: grid;
+  gap: 10px;
+}
+.nibby-pop-body .pet-items {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.pet-meter.drops i {
+  background: linear-gradient(90deg, var(--accent), #7b8bff);
+}
+.pet-master {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--raised);
+}
+.pet-master .switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  cursor: pointer;
+}
+.pet-master .switch span {
+  font-weight: 700;
+}
+/* The master switch looks like a switch. */
+.pet-master .switch input {
+  appearance: none;
+  -webkit-appearance: none;
+  width: 38px;
+  height: 22px;
+  margin: 0;
+  border-radius: 999px;
+  background: var(--line-strong);
+  position: relative;
+  cursor: pointer;
+  transition: background 0.15s;
+  flex: none;
+}
+.pet-master .switch input::after {
+  content: '';
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.3);
+  transition: transform 0.15s;
+}
+.pet-master .switch input:checked {
+  background: var(--accent);
+}
+.pet-master .switch input:checked::after {
+  transform: translateX(16px);
+}
+.pet-master .switch input:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.about-head svg.about-pet {
+  width: 64px;
+  height: auto;
+  overflow: visible;
+  flex: none;
+}
+
 @media (prefers-reduced-motion: reduce) {
+  .nibby > svg.boop,
+  .nibby-menu-btn {
+    animation: none;
+  }
   .nibby *,
   .nibby-card *,
   .pet-stage *,

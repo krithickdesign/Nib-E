@@ -1,7 +1,7 @@
 // Toolbox → Nibby: meet the pet, the shop, unlocks and Nibby's settings.
 import { ACC, PLAT, SNACKS, SPECIES, type SpeciesId } from './data';
 import { DROP_ICON, look, nibby, petMarkup } from './pet';
-import { accLocked, buy, canFeed, DAILY_CAP, loadCode, moodName, offSeason, pet, progress, quietSave, saveCode, saved, setOn, speciesOpen } from './state';
+import { accLocked, buy, canFeed, DAILY_CAP, EARN_MS, loadCode, moodName, offSeason, pet, progress, quietSave, saveCode, saved, setOn, speciesOpen } from './state';
 import { icon } from '../ui/icons';
 import { toast } from '../ui/toast';
 
@@ -16,24 +16,54 @@ const price = (n: number) => `<span class="pet-price">${DROP_ICON}${n}</span>`;
 const section = (title: string, body: string) => `<section class="pv-section"><h3>${title}</h3>${body}</section>`;
 const sw = (id: string, on: boolean, label: string) => `<label class="switch"><input type="checkbox" id="${id}" ${on ? 'checked' : ''}/><span>${label}</span></label>`;
 
-/** The panel. */
+/** The panel: the master switch and About on top, then the pet (when on). */
 export function petPanel(): string {
-  if (!pet.on) return intro();
-  return stage() + shop() + unlocks() + settings();
+  const top = `<div class="pet-master"><label class="switch"><input type="checkbox" id="pet-on" ${pet.on ? 'checked' : ''}/><span>Nibby</span></label><button class="btn sm" type="button" data-pet="about">${icon('info')}About Nibby</button></div>`;
+  if (!pet.on) return top + intro();
+  return top + stage() + shop() + unlocks() + settings();
 }
 
 function intro(): string {
   return (
-    `<div class="pet-stage">${petMarkup(look({ species: 'nib', acc: {}, plat: 'float' }), 'win')}<strong>Meet Nibby</strong></div>` +
-    `<ul class="plain-list small">
-      <li>A tiny desk pet that keeps you company on the page area. It reads along, types along, naps when you are away.</li>
-      <li>Earns ink drops while you work (one every 5 minutes, at most ${DAILY_CAP} a day). Spend them on snacks, things to wear and a place to live.</li>
-      <li>Works with the focus timer in the tool bar: a finished session gives 3 drops.</li>
-      <li>It only notices that you are busy, never what you type, read or open. Everything stays on this device.</li>
-    </ul>` +
-    `<button class="btn btn-primary wide" type="button" data-pet="on">${icon('pet')}Say hello to Nibby</button>` +
-    (pet.gifted ? '' : `<p class="muted small">Comes with 20 drops as a welcome gift. Off again with one switch, any time.</p>`)
+    `<div class="pet-stage">${petMarkup(look({ species: 'nib', acc: {}, plat: 'float' }), 'win')}<strong>Meet Nibby</strong><p class="muted small">A tiny desk pet that keeps you company while you work. Turn it on with the switch above.</p></div>` +
+    (pet.gifted ? '' : `<p class="muted small">Comes with 20 drops as a welcome gift. Off again with the same switch, any time.</p>`)
   );
+}
+
+/** About Nibby: what it is, how drops and unlocks work, privacy. */
+export async function aboutNibby(): Promise<void> {
+  const { modal } = await import('../ui/helpmenu');
+  await modal(`<div class="about-head">${petMarkup(look({ species: 'nib', acc: {}, plat: 'float' }), 'win', 'about-pet')}<div><h2>About Nibby</h2><p class="muted">An optional desk pet for Nib-E</p></div></div>
+    <ul class="help-points compact">
+      <li>${icon('pet')}<span><strong>Company while you work.</strong> Nibby sits beside your pages. It types when you type, reads when you scroll, draws when you draw, naps after 5 minutes away and wakes up when you are back.</span></li>
+      <li>${icon('timer')}<span><strong>Ink drops.</strong> One for every 5 minutes of work with a file open, one for the first visit of the day, 3 for a finished focus session. At most ${DAILY_CAP} a day.</span></li>
+      <li>${icon('shop')}<span><strong>Shop.</strong> Snacks (each eaten for a minute), things to wear and places to live. Mood goes down slowly, never below “a bit grumpy”. Nothing can be lost.</span></li>
+      <li>${icon('trophy')}<span><strong>Unlocks.</strong> Cat: 3 days in a row. Dog: 10 focus sessions. Quill: sign a PDF. Star badge: 100 pages. Santa hat: December only.</span></li>
+      <li>${icon('select')}<span><strong>Click Nibby</strong> for a boop. <strong>Double-click</strong> for a quick menu: shop, progress, mood and drops, settings. Drag to move it; pull its corner to resize.</span></li>
+      <li>${icon('lock')}<span><strong>Private.</strong> Nibby only notices that something happened in Nib-E, never what you type, read or open, and nothing in other apps. Its counters stay on this device. While it is off, nothing is counted.</span></li>
+    </ul>`);
+}
+
+/** Drops, mood and today at a glance (quick menu). */
+export function statsHtml(): string {
+  const left = Math.max(0, Math.ceil((EARN_MS - pet.carry) / 60_000));
+  return `<div class="pet-meters">
+    <div class="pet-kv"><span>Ink drops</span><span class="pet-drops">${DROP_ICON}${pet.drops}</span></div>
+    <div class="pet-kv"><span>Earned today</span><span>${pet.today} / ${DAILY_CAP}</span></div>
+    <div><div class="pet-kv"><span>Next drop</span><span>${pet.today >= DAILY_CAP ? 'Tomorrow' : `${left} min`}</span></div><div class="pet-meter drops"><i style="width:${Math.round((pet.carry / EARN_MS) * 100)}%"></i></div></div>
+    <div><div class="pet-kv"><span>Mood</span><span>${moodName()}</span></div><div class="pet-meter"><i style="width:${Math.round(pet.mood)}%"></i></div></div>
+    <div class="pet-kv"><span>Day streak</span><span>${pet.streak}</span></div>
+  </div>`;
+}
+
+/** The shop on its own (quick menu). */
+export function shopHtml(): string {
+  return shop(false);
+}
+
+/** Progress and unlocks on their own (quick menu). */
+export function progressHtml(): string {
+  return unlocks(false);
 }
 
 function stage(): string {
@@ -55,7 +85,7 @@ function stage(): string {
   </div>`;
 }
 
-function shop(): string {
+function shop(titled = true): string {
   const tabs: [Tab, string][] = [
     ['snacks', 'Snacks'],
     ['acc', 'Accessories'],
@@ -97,17 +127,15 @@ function shop(): string {
         return `<div class="pet-item${used ? ' on' : ''}">${petMarkup(look({ species: 'nib', acc: {}, plat: id }))}<b>${p.name}</b><small>${id === 'float' ? 'Default' : 'A place to live'}</small>${tag}${btn}</div>`;
       })
       .join('');
-  return section(
-    'Shop',
+  return (titled ? (b: string) => section('Shop', b) : (b: string) => b)(
     `<div class="pet-tabs" role="tablist">${tabs.map(([k, l]) => `<button type="button" role="tab" data-pet="tab" data-id="${k}" aria-selected="${tab === k}">${l}</button>`).join('')}</div><div class="pet-items">${items}</div>` +
       (tab === 'snacks' ? `<p class="muted small">A snack lasts a minute and lifts the mood. Mood goes down a little every hour, never below “a bit grumpy”.</p>` : ''),
   );
 }
 
-function unlocks(): string {
+function unlocks(titled = true): string {
   const row = (label: string, v: string) => `<div class="pet-kv"><span>${label}</span><span>${v}</span></div>`;
-  return section(
-    'Progress',
+  return (titled ? (b: string) => section('Progress', b) : (b: string) => b)(
     `<div class="pet-progress">${row('Day streak', String(pet.streak))}${row('Focus sessions', String(pet.sessions))}${row('Pages read', String(pet.pages))}${row('Signed a PDF', pet.signed ? 'Yes' : 'Not yet')}</div>
      <p class="muted small">Cat: 3 days in a row. Dog: 10 finished focus sessions. Quill: sign a PDF. Star badge: 100 pages. Graduation cap: 120 drops or 5 days in a row. Santa hat: December only (yours to keep). The date comes from this device's clock.</p>`,
   );
@@ -117,13 +145,12 @@ function settings(): string {
   return (
     section(
       'Settings',
-      sw('pet-on', pet.on, 'Show Nibby') +
-        sw('pet-full', pet.showFull, 'Also in full page mode') +
+      sw('pet-full', pet.showFull, 'Also in full page mode') +
         sw('pet-timer', pet.timer, 'Nibby joins the focus timer') +
         sw('pet-daily', pet.dailyCard, 'Daily card: yesterday in one look') +
         `<label class="field-label">Size<input type="range" id="pet-size" min="56" max="170" step="2" value="${pet.size}"/></label>
          <button class="btn btn-quiet wide" type="button" data-pet="place">Back to the corner</button>
-         <p class="muted small">Drag Nibby anywhere on the page area; pull its corner to resize. Double-click it to come back here.</p>`,
+         <p class="muted small">Drag Nibby anywhere on the page area; pull its corner to resize. Click it for a boop, double-click it for a quick menu.</p>`,
     ) +
     section(
       'Backup',
@@ -143,12 +170,9 @@ export async function petClick(b: HTMLElement): Promise<boolean> {
   if (!a) return false;
   const id = b.dataset.id ?? '';
   switch (a) {
-    case 'on': {
-      const first = !pet.gifted;
-      setOn(true);
-      toast(first ? 'Nibby says hello. Here are 20 drops to start.' : 'Nibby is back.', 'ok', 5000);
-      break;
-    }
+    case 'about':
+      await aboutNibby();
+      return true;
     case 'tab':
       tab = id as Tab;
       saved();
@@ -226,9 +250,12 @@ export async function petClick(b: HTMLElement): Promise<boolean> {
 /** Switches, the name and the size slider. True when handled. */
 export function petChange(el: HTMLInputElement): boolean {
   switch (el.id) {
-    case 'pet-on':
+    case 'pet-on': {
+      const first = el.checked && !pet.gifted;
       setOn(el.checked);
+      if (el.checked) toast(first ? 'Nibby says hello. Here are 20 drops to start.' : 'Nibby is back.', 'ok', 5000);
       return true;
+    }
     case 'pet-full':
       pet.showFull = el.checked;
       break;

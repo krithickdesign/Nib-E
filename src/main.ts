@@ -41,8 +41,9 @@ import { copySelection, cutSelection, duplicateSelection, hasClip, pasteClipboar
 import { ask } from './ui/dialog';
 import { Dock } from './ui/dock';
 import { FindBar } from './ui/find';
+import { wireCreditLinks } from './credits';
 import { FocusTimer } from './ui/timer';
-import { startNibby } from './nibby/pet';
+import { nibby, startNibby } from './nibby/pet';
 import { petSignal } from './nibby/signals';
 import { pet, saved as petSaved } from './nibby/state';
 import { helpSeen, openHelp } from './ui/help';
@@ -343,6 +344,7 @@ function closePopups(): boolean {
     closed = true;
   }
   if (dock.closePopups()) closed = true;
+  if (nibby()?.closeMenus()) closed = true;
   const insert = document.querySelector<HTMLElement>('#side-actions .menu:not([hidden])');
   if (insert) {
     insert.hidden = true;
@@ -1236,6 +1238,7 @@ async function boot(): Promise<void> {
     },
   };
   startNibby($('work-ui'), timer, () => store.setPanel('pet'));
+  wireCreditLinks();
   find = new FindBar(dock.findSlot, {
     show: (hits) => viewer.showFind(hits),
     reveal: (i, key, r) => viewer.revealFind(i, key, r),
