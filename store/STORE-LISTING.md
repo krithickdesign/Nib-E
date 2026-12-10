@@ -70,7 +70,8 @@ Nib-E is free and open source (MIT licence).
 
 **What's new in this version** (≤ 1500 characters; update every release):
 ```
-Version 0.7.1
+Version 0.7.2
+• Nibby reads a book while the Open or Save as window is open. After an update, a small note points to What's new.
 • Nibby: an on/off switch and "About Nibby". Click Nibby for a boop, double-click it for a quick menu with the shop, progress, mood and settings.
 • Find (Ctrl+F): search the text of your PDF from the tool bar at the bottom.
 • Toolbox search: type what you want to do, like "split" or "password".
@@ -213,7 +214,8 @@ Nib-E ist kostenlos und Open Source (MIT-Lizenz).
 
 **Neuigkeiten in dieser Version** (≤ 1500 Zeichen; bei jedem Release aktualisieren):
 ```
-Version 0.7.1
+Version 0.7.2
+• Nibby liest ein Buch, solange das Fenster zum Öffnen oder Speichern offen ist. Nach einem Update zeigt ein kleiner Hinweis auf die Neuigkeiten.
 • Nibby: ein Ein/Aus-Schalter und „Über Nibby“. Ein Klick stupst Nibby an, ein Doppelklick öffnet ein Schnellmenü mit Laden, Fortschritt, Laune und Einstellungen.
 • Suchen (Strg+F): den Text Ihres PDFs über die Werkzeugleiste unten durchsuchen.
 • Suche im Werkzeugkasten: eintippen, was Sie tun möchten, etwa „teilen“ oder „Passwort“.
@@ -346,7 +348,8 @@ Idiomas: español, inglés, alemán, francés, portugués (Brasil), italiano. Ni
 
 **Novedades de esta versión:**
 ```
-Versión 0.7.1
+Versión 0.7.2
+• Nibby lee un libro mientras la ventana de Abrir o Guardar como está abierta. Tras una actualización, una pequeña nota te lleva a las novedades.
 • Nibby: un interruptor de encendido y "Acerca de Nibby". Un clic le da un toquecito, doble clic abre un menú rápido con la tienda, el progreso, el ánimo y los ajustes.
 • Buscar (Ctrl+F): busca en el texto de tu PDF desde la barra de herramientas de abajo.
 • Búsqueda en la Caja de herramientas: escribe lo que quieres hacer, como "dividir" o "contraseña".
@@ -432,7 +435,8 @@ Langues : français, anglais, allemand, espagnol, portugais (Brésil), italien. 
 
 **Nouveautés de cette version :**
 ```
-Version 0.7.1
+Version 0.7.2
+• Nibby lit un livre quand la fenêtre Ouvrir ou Enregistrer sous est ouverte. Après une mise à jour, une note mène aux nouveautés.
 • Nibby : un interrupteur marche/arrêt et « À propos de Nibby ». Un clic pour une caresse, un double-clic pour un menu rapide avec la boutique, la progression, l'humeur et les réglages.
 • Rechercher (Ctrl+F) : cherchez dans le texte de votre PDF depuis la barre d'outils en bas.
 • Recherche dans la Boîte à outils : tapez ce que vous voulez faire, comme « diviser » ou « mot de passe ».
@@ -518,7 +522,8 @@ Idiomas: português (Brasil), inglês, alemão, espanhol, francês, italiano. O 
 
 **Novidades desta versão:**
 ```
-Versão 0.7.1
+Versão 0.7.2
+• O Nibby lê um livro enquanto a janela Abrir ou Salvar como está aberta. Depois de uma atualização, um pequeno aviso leva às novidades.
 • Nibby: um botão liga/desliga e "Sobre o Nibby". Um clique dá um cutucão, dois cliques abrem um menu rápido com a loja, o progresso, o humor e as configurações.
 • Localizar (Ctrl+F): busque no texto do seu PDF pela barra de ferramentas embaixo.
 • Busca na Caixa de ferramentas: digite o que quer fazer, como "dividir" ou "senha".
@@ -604,7 +609,8 @@ Lingue: italiano, inglese, tedesco, spagnolo, francese, portoghese (Brasile). Ni
 
 **Novità di questa versione:**
 ```
-Versione 0.7.1
+Versione 0.7.2
+• Nibby legge un libro mentre la finestra Apri o Salva con nome è aperta. Dopo un aggiornamento, una piccola nota porta alle novità.
 • Nibby: un interruttore acceso/spento e "Informazioni su Nibby". Un clic per un buffetto, doppio clic per un menu rapido con negozio, progressi, umore e impostazioni.
 • Trova (Ctrl+F): cerca nel testo del tuo PDF dalla barra degli strumenti in basso.
 • Ricerca negli Strumenti: scrivi cosa vuoi fare, come "dividi" o "password".

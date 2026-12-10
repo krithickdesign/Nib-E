@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.7.2
+
+**New**
+- Nibby reads a book while the system's Open or Save as window is open (desktop and browser): it holds an open book, its eyes follow the lines and a page turns now and then. It puts the book away when the window closes (or after 10 minutes, if the window never says it closed).
+- After an update (Microsoft Store, installer or a new version of the website), a small note at the top says “Nib-E was updated to 0.7.2” with a **What's new** button. It shows once and closes by itself after 20 seconds. Not shown on a first install (the tour plays then). The last version seen is remembered on the device only.
+
 ## 0.7.1
 
 **Changed**

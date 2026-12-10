@@ -32,7 +32,7 @@ import { droppedRefs, hasSaveWindow, pickPdfs, prepareSaving, readPath, renameRe
 import { exportBackup, exportFlattened, exportNotesOnly, exportText, exportWithNotes, printDoc, restoreBackup, saveDoc, saveDocAs } from './saving';
 import { LibraryView } from './ui/libraryview';
 import { askPrint, saveHint, SaveMenu, type MenuAction } from './ui/savemenu';
-import { HelpMenu } from './ui/helpmenu';
+import { HelpMenu, noteUpdate } from './ui/helpmenu';
 import { startRatePrompt } from './ui/rateprompt';
 import { APP_NAME, landingUrl } from './config';
 import { MAX_TABS, store, type DocState, type Tool } from './store';
@@ -175,7 +175,11 @@ function setupChrome(): void {
     requestAnimationFrame(() => notebook.scrollToEnd());
   });
 
+  // The browser's own file window (no Open window API): Nibby reads while it is up.
+  $('file-open').addEventListener('click', () => petSignal('picker-open'));
+  $('file-open').addEventListener('cancel', () => petSignal('picker-close'));
   $<HTMLInputElement>('file-open').addEventListener('change', (e) => {
+    petSignal('picker-close');
     const input = e.target as HTMLInputElement;
     const files = [...(input.files ?? [])];
     input.value = '';
@@ -1275,8 +1279,10 @@ async function boot(): Promise<void> {
   // Included fonts for typed text: drawn once they are ready.
   void loadScreenFonts().then(() => store.emit('items'));
   app.classList.toggle('no-save-window', !hasSaveWindow());
-  if (!helpSeen()) openHelp();
+  const firstRun = !helpSeen();
+  if (firstRun) openHelp();
   else void offerRecovery();
+  noteUpdate(firstRun);
   await setupDesktop();
 
   // Test hook, used by the automated checks in test/.

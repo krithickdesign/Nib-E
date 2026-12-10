@@ -66,10 +66,46 @@ function shortcuts(): void {
     </table>`);
 }
 
+const VERSION_KEY = 'nib.version.v1';
+
+/**
+ * After an update (Store, installer or a new website version): a small note,
+ * once, with a button to What's new. Not on a first install (the tour plays then).
+ */
+export function noteUpdate(firstRun: boolean): void {
+  let prev: string | null;
+  try {
+    prev = localStorage.getItem(VERSION_KEY);
+    localStorage.setItem(VERSION_KEY, VERSION);
+  } catch {
+    return;
+  }
+  // No record yet: a first install, or someone updating from a version before this note existed.
+  if (prev === VERSION || (!prev && firstRun)) return;
+  const note = document.createElement('aside');
+  note.className = 'update-note';
+  note.setAttribute('role', 'status');
+  note.innerHTML = `<span class="update-ico">${icon('wand')}</span><span class="update-text"><strong><span>${APP_NAME} was updated to</span> <span>${esc(VERSION)}</span></strong><small>New features are waiting.</small></span>
+    <button class="btn btn-primary sm" type="button" data-u="new">What's new</button><button class="icon-btn sm" type="button" data-u="close" title="Close" aria-label="Close">${icon('close')}</button>`;
+  const close = () => {
+    note.classList.remove('in');
+    setTimeout(() => note.remove(), 250);
+  };
+  note.addEventListener('click', (e) => {
+    const a = ((e.target as HTMLElement).closest('[data-u]') as HTMLElement | null)?.dataset.u;
+    if (a === 'new') whatsNew();
+    if (a) close();
+  });
+  document.body.append(note);
+  requestAnimationFrame(() => note.classList.add('in'));
+  setTimeout(close, 20_000);
+}
+
 function whatsNew(): void {
   void modal(`<h2>What's new in ${APP_NAME} ${esc(VERSION)}</h2>
     <ul class="help-points compact">
-      <li>${icon('pet')}<span><strong>Nibby</strong>: an on/off switch and “About Nibby” in Toolbox → Nibby. Click Nibby for a boop; double-click for a quick menu with the shop, progress, mood and settings.</span></li>
+      <li>${icon('wand')}<span><strong>After an update</strong> a small note points here, once.</span></li>
+      <li>${icon('pet')}<span><strong>Nibby</strong> reads a book while the Open or Save as window is open. Also: an on/off switch and “About Nibby” in Toolbox → Nibby. Click Nibby for a boop; double-click for a quick menu with the shop, progress, mood and settings.</span></li>
       <li>${icon('info')}<span><strong>About</strong> now names the developer and the people who helped.</span></li>
       <li>${icon('search')}<span><strong>Find</strong> (Ctrl+F): search the PDF's text from the tool bar at the bottom. Enter jumps to the next match.</span></li>
       <li>${icon('tools')}<span><strong>Toolbox search</strong>: type what you want to do, for example “split” or “password”.</span></li>

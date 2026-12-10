@@ -7,6 +7,7 @@
 //    (to Downloads, or wherever the browser asks if "Always ask where to save" is on).
 //  - claude.ai artifact preview: its "downloads" capability.
 import { inFrame, invoke, isDesktop } from './env';
+import { petSignal } from '../nibby/signals';
 
 export type SaveResult = 'saved' | 'cancelled';
 
@@ -98,20 +99,30 @@ export async function readPath(path: string): Promise<PickedFile> {
   return { name: fileName(path), bytes: new Uint8Array(buf), ref: { kind: 'path', path } };
 }
 
+/** While the system's Open or Save window is up, Nibby (if on) reads a book. */
+async function whilePicking<T>(fn: () => Promise<T>): Promise<T> {
+  petSignal('picker-open');
+  try {
+    return await fn();
+  } finally {
+    petSignal('picker-close');
+  }
+}
+
 /**
  * Shows the Open window. Returns null when this browser has none (the caller
  * then uses a plain <input type=file>, which gives no way to save back).
  */
 export async function pickPdfs(multiple = true): Promise<PickedFile[] | null> {
   if (isDesktop()) {
-    const paths = await invoke<string[]>('pick_open', { multiple });
+    const paths = await whilePicking(() => invoke<string[]>('pick_open', { multiple }));
     const out: PickedFile[] = [];
     for (const p of paths) out.push(await readPath(p));
     return out;
   }
   if (window.showOpenFilePicker && !inFrame()) {
     try {
-      const handles = await window.showOpenFilePicker({ multiple, types: [PDF_TYPE], id: 'nib-pdf' });
+      const handles = await whilePicking(() => window.showOpenFilePicker!({ multiple, types: [PDF_TYPE], id: 'nib-pdf' }));
       const out: PickedFile[] = [];
       for (const h of handles) {
         const f = await h.getFile();
@@ -221,7 +232,7 @@ export interface SaveAsResult {
 export async function saveAs(filename: string, bytes: Uint8Array, mime = 'application/pdf'): Promise<SaveAsResult> {
   const ext = filename.includes('.') ? filename.slice(filename.lastIndexOf('.')) : '';
   if (isDesktop()) {
-    const path = await invoke<string | null>('pick_save', { name: filename, ext: ext.replace('.', ''), label: typeFor(mime, ext).description });
+    const path = await whilePicking(() => invoke<string | null>('pick_save', { name: filename, ext: ext.replace('.', ''), label: typeFor(mime, ext).description }));
     if (!path) return { status: 'cancelled', ref: null, name: filename, downloaded: false };
     const ref: FileRef = { kind: 'path', path };
     await writeRef(ref, bytes);
@@ -244,7 +255,7 @@ export async function saveAs(filename: string, bytes: Uint8Array, mime = 'applic
 
   if (window.showSaveFilePicker && !inFrame()) {
     try {
-      const handle = await window.showSaveFilePicker({ suggestedName: filename, types: [typeFor(mime, ext)], id: mime === 'application/pdf' ? 'nib-pdf' : 'nib-export' });
+      const handle = await whilePicking(() => window.showSaveFilePicker!({ suggestedName: filename, types: [typeFor(mime, ext)], id: mime === 'application/pdf' ? 'nib-pdf' : 'nib-export' }));
       const ref: FileRef = { kind: 'fsa', handle };
       await writeRef(ref, bytes);
       return { status: 'saved', ref, name: handle.name || filename, downloaded: false };

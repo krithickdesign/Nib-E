@@ -1180,6 +1180,64 @@
   animation: nb-breathe 2.6s ease-in-out infinite;
 }
 
+/* ---------- book: while the Open or Save as window is up ---------- */
+.pet[data-state="book"] .p-book {
+  display: inline;
+}
+.pet[data-state="book"] .arms {
+  display: none;
+}
+.pet[data-state="book"] .breath {
+  animation: nb-nod 3.2s ease-in-out infinite;
+  transform-origin: 50% 100%;
+}
+.pet[data-state="book"] .pupils {
+  animation: nb-bookscan 3.2s ease-in-out infinite;
+  transition: none;
+}
+.p-book .flip {
+  transform-box: view-box;
+  transform-origin: 60px 100px;
+  opacity: 0;
+  animation: nb-flip 3.2s ease-in-out infinite;
+}
+@keyframes nb-bookscan {
+  0%,
+  55%,
+  100% {
+    transform: translate(-2px, 2.4px);
+  }
+  30% {
+    transform: translate(2.2px, 2.4px);
+  }
+  70% {
+    transform: translate(2.4px, 2.4px);
+  }
+}
+@keyframes nb-flip {
+  0%,
+  58% {
+    opacity: 0;
+    transform: scaleX(1);
+  }
+  62% {
+    opacity: 1;
+    transform: scaleX(1);
+  }
+  80% {
+    opacity: 1;
+    transform: scaleX(0.05);
+  }
+  96% {
+    opacity: 1;
+    transform: scaleX(-1);
+  }
+  100% {
+    opacity: 0;
+    transform: scaleX(-1);
+  }
+}
+
 /* ---------- boop (one click) ---------- */
 .nibby > svg.boop {
   transform-origin: 50% 85%;

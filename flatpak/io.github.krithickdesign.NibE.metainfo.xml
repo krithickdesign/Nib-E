@@ -53,6 +53,11 @@
     <category>Office</category>
   </categories>
   <releases>
+    <release version="0.7.2" date="2026-12-10">
+      <description>
+        <p>Nibby reads a book while the Open or Save as window is open. After an update, a small note points to What's new, once.</p>
+      </description>
+    </release>
     <release version="0.7.1" date="2026-12-10">
       <description>
         <p>Nibby: an on/off switch, About Nibby, a boop on click and a quick menu on double-click (shop, progress, mood, settings). About now credits the developer and contributors.</p>

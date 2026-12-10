@@ -49,7 +49,9 @@ def serve():
 
 # Saves go through a normal download in tests (headless Chrome cannot show "Save as").
 # The first-run tour is marked as seen, except in the test that checks it.
-NO_PICKER = "window.showSaveFilePicker = undefined; try { localStorage.setItem('nib.help.v1', '1'); } catch (e) {}"
+VERSION = json.loads((Path(__file__).resolve().parent.parent / "package.json").read_text())["version"]
+# Tour seen and this version already noted (so the one-time "updated" note stays out of the way).
+NO_PICKER = "window.showSaveFilePicker = undefined; try { localStorage.setItem('nib.help.v1', '1'); localStorage.setItem('nib.version.v1', '%s'); } catch (e) {}" % VERSION
 
 
 def b64(path):
@@ -722,7 +724,10 @@ def main():
         page.locator("#sm-name").fill("Passed")
         page.screenshot(path=str(OUT / "10-stamp-designer.png"))
         page.locator('.stamp-maker [data-act="save"]').click()
-        page.wait_for_timeout(600)
+        try:  # the stamp is drawn to a picture first; give a busy machine time
+            page.wait_for_function("window.__nib.myStamps().length === 1 && !!window.__nib.store.pendingImage", timeout=8000)
+        except Exception:
+            pass
         st = page.evaluate("window.__nib.myStamps()")
         check("designed stamp is saved in the browser", len(st) == 1 and st[0]["name"] == "Passed" and any(e.get("text") == "PASSED" for e in st[0]["design"]))
         check("...and is ready to place", page.evaluate("window.__nib.store.tool") == "image" and page.evaluate("!!window.__nib.store.pendingImage"))
@@ -1600,6 +1605,17 @@ def main():
         n.wait_for_timeout(200)
         check("...Settings opens Toolbox → Nibby", n.evaluate("window.__nib.store.panel") == "pet")
 
+        # While the system's Open window is up, Nibby reads a book (a page turns); back to normal after.
+        n.evaluate("window.showOpenFilePicker = () => new Promise((r) => { window.__pickDone = () => r([]); }); 0")
+        n.evaluate("window.__nib.store.setPanel('home')")
+        n.keyboard.press("Control+o")
+        n.wait_for_timeout(700)
+        check("Open window up: Nibby reads a book", n.get_attribute(".nibby > svg", "data-state") == "book" and n.locator(".nibby .p-book").is_visible(), n.get_attribute(".nibby > svg", "data-state"))
+        n.screenshot(path=str(OUT / "72-nibby-book.png"), clip=n.locator(".nibby").bounding_box(), animations="disabled")
+        n.evaluate("window.__pickDone()")
+        n.wait_for_timeout(700)
+        check("...and puts it away when the window closes", n.get_attribute(".nibby > svg", "data-state") != "book" and n.locator(".nibby .p-book").is_hidden(), n.get_attribute(".nibby > svg", "data-state"))
+
         # Protected file (owner restrictions): fillable fields and splitting work, and Nib-E says the copy is unprotected.
         prot = OUT / "protected-owner.pdf"
         with pikepdf.open(SAMPLE) as pdf:
@@ -1645,6 +1661,33 @@ def main():
         w.wait_for_timeout(300)
         check("...the buttons minimize, maximize (then show Restore) and close", w.evaluate("window.__calls.filter(c => ['minimize', 'toggle', 'close_app'].includes(c)).join()") == "toggle,minimize,close_app" and w.get_attribute("[data-win='max']", "title") == "Restore")
         wctx.close()
+
+        # After an update: a small note, once, with a button to What's new. Not on a first install.
+        uctx = browser.new_context(bypass_csp=True, viewport={"width": 1280, "height": 800})
+        uctx.add_init_script("window.showSaveFilePicker = undefined; if (!sessionStorage.getItem('seeded')) { sessionStorage.setItem('seeded', '1'); localStorage.setItem('nib.help.v1', '1'); localStorage.setItem('nib.version.v1', '0.7.1'); }")
+        u = uctx.new_page()
+        u.on("pageerror", lambda e: errors.append(str(e)))
+        u.goto(url)
+        u.wait_for_selector(".app.ready", timeout=20000)
+        u.wait_for_timeout(500)
+        check("after an update: a note says Nib-E was updated, with the new version", u.locator(".update-note").is_visible() and VERSION in u.inner_text(".update-note"), u.inner_text(".update-note") if u.locator(".update-note").count() else "no note")
+        u.screenshot(path=str(OUT / "73-update-note.png"))
+        u.click(".update-note [data-u='new']")
+        u.wait_for_timeout(400)
+        check("...its button opens What's new; the note goes away", u.locator("#modal").is_visible() and "After an update" in u.inner_text("#modal") and u.locator(".update-note").count() == 0)
+        u.reload()
+        u.wait_for_selector(".app.ready", timeout=20000)
+        u.wait_for_timeout(500)
+        check("...only once (not after a reload)", u.locator(".update-note").count() == 0 and u.evaluate("localStorage.getItem('nib.version.v1')") == VERSION)
+        uctx.close()
+        fctx = browser.new_context(bypass_csp=True, viewport={"width": 1280, "height": 800})
+        f = fctx.new_page()
+        f.on("pageerror", lambda e: errors.append(str(e)))
+        f.goto(url)
+        f.wait_for_selector(".app.ready", timeout=20000)
+        f.wait_for_timeout(500)
+        check("first install: the tour, no update note (version remembered)", f.locator(".update-note").count() == 0 and f.evaluate("localStorage.getItem('nib.version.v1')") == VERSION)
+        fctx.close()
 
         # Settings → Forget everything also forgets Nibby.
         n.evaluate("window.__nib.store.setPanel('settings')")

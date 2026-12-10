@@ -16,7 +16,7 @@ import { icon } from '../ui/icons';
 import type { FocusTimer } from '../ui/timer';
 import { toast } from '../ui/toast';
 
-export type PetState = 'active' | 'typing' | 'writing' | 'reading' | 'watch' | 'idle' | 'asleep' | 'waking' | 'focus' | 'break' | 'win' | 'worried' | 'eating' | 'redact' | 'ocr' | 'crop';
+export type PetState = 'book' | 'active' | 'typing' | 'writing' | 'reading' | 'watch' | 'idle' | 'asleep' | 'waking' | 'focus' | 'break' | 'win' | 'worried' | 'eating' | 'redact' | 'ocr' | 'crop';
 
 /** No input for this long: idle, then asleep. */
 const IDLE = 120_000;
@@ -70,6 +70,10 @@ export class Nibby {
   private lastDay = 0;
   private pageSince = Date.now();
   private ocr = false;
+  /** The system's Open or Save window is up. */
+  private picking = false;
+  private pickT = 0;
+  private pickAt = 0;
   private int = 0;
   private openedAt = 0;
   private offerT = 0;
@@ -219,6 +223,8 @@ export class Nibby {
     window.addEventListener('focus', () => {
       this.blurred = false;
       touch();
+      // Back from a file window that gave no answer (the browser's own file window when cancelled).
+      if (this.picking && Date.now() - this.pickAt > 800) setTimeout(() => (this.picking = false), 400);
     });
     document.addEventListener('visibilitychange', () => {
       this.hiddenAt = document.hidden ? Date.now() : 0;
@@ -461,6 +467,17 @@ export class Nibby {
       case 'split':
         this.flash('crop', 2400);
         break;
+      case 'picker-open':
+        this.picking = true;
+        this.pickAt = Date.now();
+        // Safety: some file windows never say they closed.
+        clearTimeout(this.pickT);
+        this.pickT = window.setTimeout(() => (this.picking = false), 600_000);
+        break;
+      case 'picker-close':
+        this.picking = false;
+        clearTimeout(this.pickT);
+        break;
     }
     this.tick();
   }
@@ -536,7 +553,8 @@ export class Nibby {
     const quiet = now - this.lastIn;
     const timerOn = this.timer.running && pet.timer;
     let base: PetState;
-    if (document.hidden) base = timerOn ? (this.timer.mode === 'focus' ? 'focus' : 'break') : now - this.hiddenAt < GRACE ? 'active' : 'asleep';
+    if (this.picking && !document.hidden) base = 'book';
+    else if (document.hidden) base = timerOn ? (this.timer.mode === 'focus' ? 'focus' : 'break') : now - this.hiddenAt < GRACE ? 'active' : 'asleep';
     else if (timerOn && this.timer.mode === 'focus') base = now - this.lastType < 1500 ? 'typing' : 'focus';
     else if (timerOn) base = 'break';
     else if (now - this.lastType < 1500) base = 'typing';
@@ -548,7 +566,7 @@ export class Nibby {
     else base = 'idle';
     // Tool cameos: sunglasses while redacting, scissors while cropping, a magnifier while recognising text.
     if (this.ocr) base = 'ocr';
-    else if (!REST.has(base) && base !== 'typing' && base !== 'writing' && base !== 'watch') {
+    else if (!REST.has(base) && base !== 'typing' && base !== 'writing' && base !== 'watch' && base !== 'book') {
       if (store.tool === 'redact') base = 'redact';
       else if (store.tool === 'crop') base = 'crop';
     }
@@ -578,7 +596,8 @@ export class Nibby {
     }
     const busy = this.transient && now < this.transientUntil;
     if (!busy) this.transient = null;
-    const s: PetState = busy ? this.transient! : this.meal ? 'eating' : base;
+    // The book wins over a snack (the snack waits on the table).
+    const s: PetState = busy ? this.transient! : this.meal && base !== 'book' ? 'eating' : base;
     // Work time: only with a file open, and never while idle, asleep or on a break.
     // Hidden windows tick about once a minute; longer gaps (laptop asleep) are not paid.
     const step = Math.min(dt, document.hidden ? 65_000 : 5_000);

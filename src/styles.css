@@ -3392,6 +3392,48 @@ input[type="range"] {
   font-size: var(--text-xs);
   line-height: 1.45;
 }
+/* One-time note after an update. */
+.update-note {
+  position: fixed;
+  top: calc(52px * var(--ui) + 12px);
+  left: 50%;
+  z-index: 60;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 10px 10px 14px;
+  max-width: calc(100vw - 24px);
+  background: var(--raised);
+  border: 1px solid var(--line);
+  border-left: 4px solid var(--accent);
+  border-radius: 12px;
+  box-shadow: var(--shadow);
+  opacity: 0;
+  transform: translate(-50%, -8px);
+  transition:
+    opacity 0.2s,
+    transform 0.2s;
+}
+.update-note.in {
+  opacity: 1;
+  transform: translate(-50%, 0);
+}
+.update-ico .icon {
+  width: 22px;
+  height: 22px;
+  color: var(--accent);
+}
+.update-text {
+  display: grid;
+  gap: 2px;
+}
+.update-text strong {
+  font-size: var(--text-md);
+}
+.update-text small {
+  color: var(--muted);
+  font-size: var(--text-sm);
+}
 .credits {
   display: grid;
   gap: 6px;

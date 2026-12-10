@@ -14,6 +14,10 @@ The Help tour (top right, **?**) explains the basics in a minute.
 
 ## Things to try
 
+**New in 0.7.2**
+- [ ] With Nibby on, open the Open window (Ctrl+O) and Save as. Does Nibby read a book? Does it stop when the window closes (also when you cancel)?
+- [ ] After updating from 0.7.1 (Store or installer): does a small “updated” note show once, and does What's new open from it?
+
 **New in 0.7.1**
 - [ ] Toolbox → Nibby: does the switch at the top turn Nibby on and off? Does About Nibby explain it well?
 - [ ] Click Nibby: a boop. Double-click: the quick menu. Do Shop, Progress, Mood and drops and Settings open the right thing?
